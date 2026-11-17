@@ -1,6 +1,6 @@
 ---
 name: sdd-bootstrap
-description: "Bootstraps a Salesforce project with the sdd-salesforce method: a short interview (with the full or light profile and the browser for tests), then it generates a short CLAUDE.md with the project's data, sdd.config.json, adoption decision 001, knowledge/, docs/delivery-plan/ (status, change queue, handover, questions, plan and traceability), the project's Playwright MCP (.mcp.json) and local git. The method's rules and scripts stay in the plugin. Use it when someone wants to start, set up or bootstrap a Salesforce project, POC, demo or RFP (an empty folder or one just created with sf project generate, without sdd.config.json), even if they do not name the method or the skill."
+description: "Bootstraps a Salesforce project with the sdd-salesforce method: a short interview (with the full or light profile and the browser for tests), then it generates a short CLAUDE.md with the project's data, sdd.config.json, adoption decision 001, knowledge/, docs/delivery-plan/ (status, change queue, handover, questions, plan and traceability), the project's Playwright MCP (.mcp.json), the recommended model for the main session (.claude/settings.json) and local git. The method's rules and scripts stay in the plugin. Use it when someone wants to start, set up or bootstrap a Salesforce project, POC, demo or RFP (an empty folder or one just created with sf project generate, without sdd.config.json), even if they do not name the method or the skill."
 ---
 
 # sdd-bootstrap
@@ -50,6 +50,7 @@ options, use questions with options.
 | `internal_only` | Which material is internal only (competitors, product direction…) | |
 | `channels` | Allowed external channels (Slack, email, Support…) | Every message sent will still need the approver's OK |
 | `browser` | Whether they will test in the browser (`true` or `false`) | Propose `true` if an area is in `browser.areas` of the catalog (UI: Lightning pages, LWC, sites, React, messaging). With `true`, the project gets its `.mcp.json` with Playwright (section "Browser" below) |
+| `session_model` | Whether to set the recommended model for the project's main session (`true` or `false`) | Propose `true`, in one line: "Opus with high effort for the main session, which orchestrates, integrates and deploys; the plugin's subagents already bring their own model" (section "Models" below) |
 | `language` | Language of the project's documents | Ask **only** if it is not clear from the conversation (for example, the user writes in Spanish and the client's documents are in Spanish: `es`). A short code such as `es` or `en`. If in doubt and they do not answer, leave it out: the documents then follow the user's language |
 
 Write the answers to a JSON file in the scratchpad (not in the project), with these keys.
@@ -73,6 +74,16 @@ Chromium, profile and output in `.playwright/`, which is not versioned). Then:
   Playwright's CDN and run it only with the user's OK;
 - tell the user that the MCP appears when they open a new session in the project, that Claude Code asks them to
   approve it the first time, and that they log in to the org by hand in the Chromium window. You never type passwords.
+
+### Models
+With `session_model: true`, `bootstrap.py` writes the main session's recommended model and effort (`model: "opus"`,
+`effortLevel: "high"`, from `models.main_session` in the catalog) into the project's `.claude/settings.json`, which is
+versioned with the project. If the file exists, it keeps its other keys; if it already has a `model` or an
+`effortLevel`, it keeps them and warns. Each person can still change it in their session with `/model` or in
+`.claude/settings.local.json`. The plugin's subagents bring their own model and effort (`sdd-method` skill, section
+"Models and effort"). Claude Code reads the file when a session starts: in the summary, say that the next sessions of
+the project use it and that this one keeps its current model. With `session_model: false`, the choice is recorded in
+`sdd.config.json` (`environment.session_model`) and the environment check does not warn about it.
 
 ## 3. Generate
 1. **Dry-run** and show the result:

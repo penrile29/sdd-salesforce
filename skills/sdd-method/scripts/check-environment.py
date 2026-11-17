@@ -53,6 +53,10 @@ import sdd_vocab as V  # noqa: E402
 SOURCE_OF_TRUTH_NOTE = ('This inventory comes from a script that reads the file system. The source of truth is the '
                         'skill list of the Claude session: check it against that list.')
 CATALOG_NAME = 'skills-by-area.json'
+# Models and effort per role (sdd-method skill, "Models and effort"): aliases, not fixed IDs.
+MODEL_ALIASES = ('opus', 'sonnet', 'haiku', 'fable')
+EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
+PLUGIN_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 
 # Variables that keep the CLIs off the network when they are asked for their version.
 OFFLINE_ENV = {
@@ -601,6 +605,75 @@ def playwright_cache(home, explicit_home):
     return os.path.join(home, '.cache', 'ms-playwright')
 
 
+MANAGED_SETTINGS = ('/Library/Application Support/ClaudeCode/managed-settings.json',  # macOS
+                    '/etc/claude-code/managed-settings.json')                         # Linux
+
+
+def model_gaps(project, models, environ, managed_paths, session_model=True):
+    """(warnings, inventory entry) of the recommended models (sdd-method skill, "Models and effort"). Only warnings,
+    in both profiles: the model recommendation never blocks the Plan gate."""
+    warnings = []
+    main = models.get('main_session') or {}
+    agents = models.get('agents') or {}
+    entry = OrderedDict([('main_session', OrderedDict([('model', main.get('model')), ('effort', main.get('effort'))])),
+                         ('project_settings', None), ('agents', sorted(agents)),
+                         ('subagent_model_env', environ.get('CLAUDE_CODE_SUBAGENT_MODEL') or None),
+                         ('force', environ.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE') == '1'),
+                         ('effort_env', environ.get('CLAUDE_CODE_EFFORT_LEVEL') or None), ('managed', None)])
+    if entry['force']:
+        warnings.append('Models: CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 is set, so every subagent uses %s instead of the '
+                        'model of its role (sdd-method skill, "Models and effort"). Unset it to use the recommendation.'
+                        % (entry['subagent_model_env'] or 'the session\'s model'))
+    elif entry['subagent_model_env']:
+        warnings.append('Models (note): CLAUDE_CODE_SUBAGENT_MODEL=%s is set; the plugin\'s subagents keep the model of '
+                        'their role, because their definition wins over it.' % entry['subagent_model_env'])
+    if entry['effort_env']:
+        warnings.append('Models: CLAUDE_CODE_EFFORT_LEVEL=%s is set, so the main session and the subagents use that '
+                        'effort instead of the one of their role. Unset it to use the recommendation.'
+                        % entry['effort_env'])
+    settings = os.path.join(project, '.claude', 'settings.json')
+    try:
+        data = _read_json(settings)
+        data = data if isinstance(data, dict) else {}
+        entry['project_settings'] = OrderedDict([('model', data.get('model')), ('effortLevel', data.get('effortLevel'))])
+    except OSError:
+        data = None
+    except ValueError:
+        data = False
+        warnings.append('Models: the project\'s .claude/settings.json is not valid JSON: Claude Code cannot read its '
+                        'model. Fix it by hand (sdd-bootstrap does not touch an invalid file).')
+    if main and session_model and data is not False and (data is None or not data.get('model')
+                                                         or not data.get('effortLevel')):
+        warnings.append('Models: the project\'s .claude/settings.json has no %s for the main session (recommended: '
+                        'model «%s», effortLevel «%s»). To add it, run sdd-bootstrap with --add-missing.'
+                        % ('model or effortLevel' if data is not None else 'model', main.get('model'),
+                           main.get('effort')))
+    for path in managed_paths:
+        try:
+            managed = _read_json(path)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(managed, dict):
+            continue
+        entry['managed'] = path
+        allowed = managed.get('availableModels')
+        if isinstance(allowed, list):
+            wanted = sorted(set(d.get('model') for d in [main] + list(agents.values()) if d.get('model')))
+            lacking = [m for m in wanted if not any(m in str(a).lower() for a in allowed)]
+            if lacking:
+                warnings.append('Models: the managed settings (%s) do not allow %s (availableModels). The roles that '
+                                'use it fall back to what your organization allows.' % (path, ', '.join(lacking)))
+        top = managed.get('maxEffortLevel')
+        if top in EFFORTS:
+            over = sorted(n for n, d in list(agents.items()) + [('main session', main)]
+                          if d.get('effort') in EFFORTS and EFFORTS.index(d['effort']) > EFFORTS.index(top))
+            if over:
+                warnings.append('Models: the managed settings (%s) limit the effort to «%s» (maxEffortLevel), below '
+                                'the recommendation for %s.' % (path, top, ', '.join(over)))
+        break
+    return warnings, entry
+
+
 def browser_gaps(project, home, browser, explicit_home=False):
     """(errors, warnings, inventory entry) of the browser requirement (rule M-12): the project's .mcp.json with the
     pinned Playwright MCP and the Chromium revision it needs."""
@@ -1066,7 +1139,52 @@ def _python_hint(rng):
 
 
 CONFIG_KEYS = {'project', 'org_alias', 'areas', 'environment', 'traceability', 'method', 'dev_hub'}
-ENVIRONMENT_KEYS = {'inventory', 'extra_skills', 'excluded_skills', 'browser'}
+ENVIRONMENT_KEYS = {'inventory', 'extra_skills', 'excluded_skills', 'browser', 'session_model'}
+
+
+def plugin_agents(root=PLUGIN_ROOT):
+    """The plugin's own subagents: {name: frontmatter} read from <root>/agents/*.md (empty if there are none)."""
+    folder = os.path.join(root, 'agents')
+    found = {}
+    if os.path.isdir(folder):
+        for f in sorted(os.listdir(folder)):
+            if f.endswith('.md'):
+                with open(os.path.join(folder, f), encoding='utf-8') as fh:
+                    fm = read_frontmatter(fh.read())
+                found[fm.get('name') or f[:-3]] = dict(fm, _file=f)
+    return found
+
+
+def agent_model_gaps(catalog, agents):
+    """Differences between the catalog's models.agents and the agents' frontmatter, as sentences (empty = coherent)."""
+    want = (catalog.get('models') or {}).get('agents') or {}
+    gaps = []
+    for name in sorted(set(want) | set(agents)):
+        w, a = want.get(name), agents.get(name)
+        if w is None:
+            gaps.append('agent «%s» is not in the catalog' % name)
+        elif a is None:
+            gaps.append('agent «%s» of the catalog has no agents/%s.md' % (name, name))
+        else:
+            if a.get('_file') != name + '.md':
+                gaps.append('agent «%s» is in %s' % (name, a.get('_file')))
+            for k in ('model', 'effort'):
+                if a.get(k) != w.get(k):
+                    gaps.append('agent «%s»: %s «%s» in the frontmatter, «%s» in the catalog' % (name, k, a.get(k), w.get(k)))
+    return gaps
+
+
+def skill_model_table(root=PLUGIN_ROOT):
+    """Rows of the "Models and effort" table of sdd-method/SKILL.md: {name or 'main_session': {model, effort}}."""
+    path = os.path.join(root, 'skills', 'sdd-method', 'SKILL.md')
+    rows = {}
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as fh:
+            for line in fh:
+                m = re.match(r'^\| (?:`(sdd-[a-z-]+)`|(Main session)) \|.*\| `([a-z]+)` \| `([a-z]+)` \|\s*$', line)
+                if m:
+                    rows[m.group(1) or 'main_session'] = {'model': m.group(3), 'effort': m.group(4)}
+    return rows
 
 
 def _check_catalog_shape(catalog, path):
@@ -1089,6 +1207,13 @@ def _check_catalog_shape(catalog, path):
     for k in ('areas', 'tools'):
         if not isinstance(browser.get(k, []), list):
             bad('«browser.%s» must be a list' % k)
+    models = catalog.get('models', {})
+    if not isinstance(models, dict) or not isinstance(models.get('main_session', {}), dict) \
+            or not isinstance(models.get('agents', {}), dict):
+        bad('«models» must be an object with «main_session» and «agents» objects')
+    for name, d in [('main_session', models.get('main_session') or {})] + list((models.get('agents') or {}).items()):
+        if not isinstance(d, dict) or (d and (d.get('model') not in MODEL_ALIASES or d.get('effort') not in EFFORTS)):
+            bad('«models.%s» needs a model in %s and an effort in %s' % (name, MODEL_ALIASES, EFFORTS))
     areas = catalog.get('areas', {})
     if not isinstance(areas, dict):
         bad('«areas» must be an object')
@@ -1496,11 +1621,18 @@ def check(args):
                                     ('my_domain', my_domain or None)])
     if browser_entry is not None:
         inventory['browser'] = browser_entry
+    if catalog.get('models'):
+        # With --home (tests), the managed settings are looked up only in that folder, never in the machine's.
+        managed = [os.path.join(home, 'managed-settings.json')] if args.home else list(MANAGED_SETTINGS)
+        m_warnings, inventory['models'] = model_gaps(project, catalog['models'], os.environ, managed,
+                                                     session_model=env_cfg.get('session_model') is not False)
     # Light profile (rule M-11): the gaps are warnings that the approver sees at the Plan gate.
     light = V.profile(config.get('method') if isinstance(config.get('method'), dict) else {}) == 'light'
     if light and errors:
         warnings.extend('Gap (light profile: a warning; record it in questions.md): %s' % e for e in errors)
         errors = []
+    if catalog.get('models'):
+        warnings.extend(m_warnings)
 
     res = {
         'project': project, 'home': home, 'environment': env, 'catalog': catalog_path,
@@ -1647,6 +1779,13 @@ def print_text(res, out):
             w('  %-8s %-44s %s' % (r['state'], r['name'], ', '.join(r['needed_by'])))
     if res['agent_rows']:
         w('Agents: %s' % ', '.join('%s %s' % (a['name'], a['state']) for a in res['agent_rows']))
+    mod = inv.get('models')
+    if mod:
+        ps = mod.get('project_settings') or {}
+        w('Models: main session %s/%s (project: %s); subagents of the plugin: %s%s'
+          % (mod['main_session']['model'], mod['main_session']['effort'],
+             '%s/%s' % (ps.get('model') or '-', ps.get('effortLevel') or '-') if ps else 'no .claude/settings.json',
+             ', '.join(mod['agents']), '; FORCE=1' if mod.get('force') else ''))
     w('Tools:')
     for h in res['tool_rows']:
         w('  %-10s %-12s %-12s %s' % (h['name'], h['required'], h['installed'] or '-', h['state']))
@@ -2157,6 +2296,121 @@ def self_test(out):
     finally:
         os.environ['PATH'] = original_path
         shutil.rmtree(tmp, ignore_errors=True)
+
+    # -- CA-MOD-01.4: the model warnings, never errors, in full and in light --------------------------
+    tmp2 = tempfile.mkdtemp(prefix='check-environment-models-')
+    saved = {k: os.environ.get(k) for k in ('CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE',
+                                            'CLAUDE_CODE_EFFORT_LEVEL')}
+    try:
+        models = {'main_session': {'model': 'opus', 'effort': 'high'},
+                  'agents': {'sdd-author': {'model': 'sonnet', 'effort': 'medium'},
+                             'sdd-security-reviewer': {'model': 'opus', 'effort': 'xhigh'}}}
+        mcat = dict(_TEST_CATALOG, models=models)
+        for profile in ('full', 'light'):
+            root = os.path.join(tmp2, profile)
+            home = os.path.join(root, 'home')
+            project = os.path.join(home, 'work', 'acme')
+            os.makedirs(project)
+            catalog = os.path.join(root, CATALOG_NAME)
+            _write(catalog, json.dumps(mcat))
+            _install_plugin(home, 'sdd-salesforce', skills=['sdd-bootstrap'])
+            _skill(os.path.join(home, '.claude', 'skills'), 'base-one')
+            _write(os.path.join(project, 'sdd.config.json'),
+                   json.dumps({'project': 'acme', 'org_alias': 'acme-demo', 'areas': [],
+                               'method': {'profile': profile, 'autonomy': 'critical'}}))
+            _write(os.path.join(home, 'managed-settings.json'),
+                   json.dumps({'availableModels': ['opus', 'claude-haiku-5-5'], 'maxEffortLevel': 'high'}))
+            os.environ['CLAUDE_CODE_SUBAGENT_MODEL_FORCE'] = '1'
+            os.environ.pop('CLAUDE_CODE_SUBAGENT_MODEL', None)
+            os.environ.pop('CLAUDE_CODE_EFFORT_LEVEL', None)
+            r = check(_parser().parse_args(['--home', home, '--project', project, '--catalog', catalog, '--no-write',
+                                            '--quick']))
+            mw = [w for w in r['warnings'] if w.startswith('Models:')]
+            ok(r['exit_code'] == 0 and not any('Models' in e for e in r['errors']), 'CA-MOD-01.4',
+               '%s: the model gaps are not errors' % profile)
+            ok(any('CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1' in w for w in mw), 'CA-MOD-01.4',
+               '%s: FORCE=1 is warned' % profile)
+            ok(any('.claude/settings.json' in w and '--add-missing' in w for w in mw), 'CA-MOD-01.4',
+               '%s: a project without settings.json is warned, with the fix' % profile)
+            ok(any('do not allow sonnet' in w for w in mw) and not any('opus' in w and 'do not allow' in w and
+                                                                       'sonnet' not in w for w in mw),
+               'CA-MOD-01.4', '%s: availableModels without sonnet is warned (opus is allowed)' % profile)
+            ok(any('maxEffortLevel' in w and 'sdd-security-reviewer' in w and 'sdd-author' not in w for w in mw),
+               'CA-MOD-01.4', '%s: maxEffortLevel below xhigh is warned for that role only' % profile)
+            ok(r['inventory']['models']['force'] is True and r['inventory']['models']['project_settings'] is None,
+               'CA-MOD-01.4', '%s: the inventory records what it found' % profile)
+        # With the settings and without FORCE or managed settings, nothing is warned
+        _write(os.path.join(project, '.claude', 'settings.json'), json.dumps({'model': 'opus', 'effortLevel': 'high'}))
+        os.remove(os.path.join(home, 'managed-settings.json'))
+        os.environ.pop('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', None)
+        r = check(_parser().parse_args(['--home', home, '--project', project, '--catalog', catalog, '--no-write',
+                                        '--quick']))
+        ok(not any(w.startswith('Models') for w in r['warnings']) and
+           r['inventory']['models']['project_settings'] == {'model': 'opus', 'effortLevel': 'high'},
+           'CA-MOD-01.4', 'control: with the settings and nothing that overrides, no model warning')
+        argv = ['--home', home, '--project', project, '--catalog', catalog, '--no-write', '--quick']
+        os.environ['CLAUDE_CODE_SUBAGENT_MODEL'] = 'haiku'
+        os.environ['CLAUDE_CODE_EFFORT_LEVEL'] = 'low'
+        r = check(_parser().parse_args(argv))
+        ok(any(w.startswith('Models (note): CLAUDE_CODE_SUBAGENT_MODEL=haiku') for w in r['warnings']) and
+           any('CLAUDE_CODE_EFFORT_LEVEL=low' in w for w in r['warnings']) and r['exit_code'] == 0,
+           'CA-MOD-01.4', 'F-010/F-011: an effort forced by the environment is warned; the subagent model, as a note')
+        os.environ.pop('CLAUDE_CODE_SUBAGENT_MODEL', None)
+        os.environ.pop('CLAUDE_CODE_EFFORT_LEVEL', None)
+        _write(os.path.join(project, '.claude', 'settings.json'), '{not json')
+        r = check(_parser().parse_args(argv))
+        mw = [w for w in r['warnings'] if w.startswith('Models')]
+        ok(any('not valid JSON' in w for w in mw) and not any('--add-missing' in w for w in mw), 'CA-MOD-01.4',
+           'F-011: an invalid settings.json is warned as such, without sending to --add-missing')
+        os.remove(os.path.join(project, '.claude', 'settings.json'))
+        _write(os.path.join(project, 'sdd.config.json'),
+               json.dumps({'project': 'acme', 'org_alias': 'acme-demo', 'areas': [],
+                           'environment': {'session_model': False}}))
+        r = check(_parser().parse_args(argv))
+        ok(not any(w.startswith('Models') for w in r['warnings']), 'CA-MOD-01.4',
+           'F-012: with environment.session_model false, a project without settings.json is not warned')
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp2, ignore_errors=True)
+
+    # -- CA-MOD-01.1: the plugin's subagents and the catalog say the same -------------------------
+    real_catalog = _default_catalog()
+    agents = plugin_agents()
+    if real_catalog and agents:
+        rc = _read_json(real_catalog)
+        gaps = agent_model_gaps(rc, agents)
+        ok(not gaps, 'CA-MOD-01.1', 'agents/*.md and models.agents of the catalog match%s'
+           % ('' if not gaps else ': ' + '; '.join(gaps)))
+        models = rc.get('models') or {}
+        want = dict(models.get('agents') or {}, main_session=models.get('main_session'))
+        ok(skill_model_table() == want, 'CA-MOD-01.1',
+           'the "Models and effort" table of sdd-method says the same as the catalog')
+        ok(all(a.get('model') in MODEL_ALIASES and a.get('effort') in EFFORTS and a.get('description')
+               for a in agents.values()), 'CA-MOD-01.1', 'every agent has a description, a model alias and an effort')
+        try:
+            _check_catalog_shape(rc, real_catalog)
+            shape = True
+        except UsageError:
+            shape = False
+        ok(shape, 'CA-MOD-01.1', 'the real catalog passes the shape check, models included')
+    else:
+        ok(True, 'CA-MOD-01.1', 'the script does not run from the plugin (no agents/): not tested')
+    bad = dict(_TEST_CATALOG, models={'main_session': {'model': 'opus', 'effort': 'high'},
+                                      'agents': {'x': {'model': 'claude-opus-5-5', 'effort': 'high'}}})
+    try:
+        _check_catalog_shape(bad, 'test')
+        rejected = False
+    except UsageError:
+        rejected = True
+    ok(rejected, 'CA-MOD-01.1', 'a fixed model ID instead of an alias makes the catalog malformed')
+    ok(agent_model_gaps({'models': {'agents': {'a': {'model': 'opus', 'effort': 'high'}}}},
+                        {'a': {'model': 'sonnet', 'effort': 'high', '_file': 'a.md'}, 'b': {'_file': 'b.md'}}) ==
+       ['agent «a»: model «sonnet» in the frontmatter, «opus» in the catalog', 'agent «b» is not in the catalog'],
+       'CA-MOD-01.1', 'a mismatch and an agent outside the catalog are reported')
 
     failures = [x for x in results if not x[0]]
     out.write('\nSelf-test: %d/%d passed.\n' % (len(results) - len(failures), len(results)))

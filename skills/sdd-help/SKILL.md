@@ -57,9 +57,12 @@ Everything is asked for by talking; whoever uses the method does not need to kno
 5. **After the first design,** describe any change ("change this AC", "there is a bug in…"): it enters the change
    queue with its level, from 0 (bug) to 3 (contract or risk), and the spec is updated before the code.
 
-- **Simple POC:** one or two waves, level 1 or 2 steps, one session that writes and a subagent that reviews.
-- **Complex POC:** an orchestrator that hands out steps to author sessions on their own branches, with separate
+- **Simple POC:** one or two waves, level 1 or 2 steps, an author subagent and a reviewer subagent.
+- **Complex POC:** an orchestrator that hands out steps to author subagents in their own worktrees, with separate
   reviewers; the method brings the orchestrator template and the authors' brief.
+- **Models:** each role is a subagent of the plugin with its recommended model and effort (Opus for logic and review,
+  Sonnet for volume, Haiku for mechanical checks), and the main session uses Opus with high effort from the project's
+  `.claude/settings.json`. Nobody has to choose.
 
 Claude answers in your language. The project's documents are written in the language set at bootstrap
 (`method.language` in `sdd.config.json`) or, if it is not set, in yours; the headings and fields the checks read stay

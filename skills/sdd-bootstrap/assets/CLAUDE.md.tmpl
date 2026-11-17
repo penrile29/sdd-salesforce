@@ -21,6 +21,8 @@ loaded: stop and say so before doing any work.**
   plugin injects after the core, says what else changes.
 <!-- end if -->
 - **Planned areas:** {{AREAS}}.
+- **Models:** the plugin's subagents bring their model and effort per role<!-- if session_model -->, and the main
+  session uses the project's in `.claude/settings.json`<!-- end if --> (section "Models and effort" of the method).
 <!-- if language -->
 - **Document language:** `{{LANGUAGE}}` (`method.language`). Headings, fields, IDs, git tags and file names stay as
   in the templates.

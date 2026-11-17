@@ -10,7 +10,8 @@
     "criterion": "Each area lists only what is needed to build and verify that piece, plus the area's coordination skill if there is one. Missing related skills (metadata.relatedSkills) show up as a warning, not as an error.",
     "areas_outside_the_catalog": "A declared area that is not here is looked up in metadata.domains of the frontmatter of the installed skills, ignoring case, spaces and hyphens ('consumer-goods' = 'Consumer Goods'). It is flagged for review by hand.",
     "config_example": "sdd.config.json of the project: {\"project\": \"acme\", \"org_alias\": \"acme-demo\", \"areas\": [\"agentforce\", \"flow\"], \"environment\": {\"inventory\": \"docs/baseline/environment.json\", \"extra_skills\": [\"platform-data-manage\"], \"excluded_skills\": []}}",
-    "browser": "Browser for UI tests (rule M-12): the Playwright MCP that sdd-bootstrap writes into the project's .mcp.json. package and version are pinned on purpose: each version of @playwright/mcp asks for its own Chromium revision (chromium_revision). areas: the areas where the browser is proposed and checked; tools: what it needs on the machine. When the version is raised, update chromium_revision with the one its playwright-core asks for (browsers.json)."
+    "browser": "Browser for UI tests (rule M-12): the Playwright MCP that sdd-bootstrap writes into the project's .mcp.json. package and version are pinned on purpose: each version of @playwright/mcp asks for its own Chromium revision (chromium_revision). areas: the areas where the browser is proposed and checked; tools: what it needs on the machine. When the version is raised, update chromium_revision with the one its playwright-core asks for (browsers.json).",
+    "models": "Recommended model and effort per role (since 0.6.0; sdd-method skill, section \"Models and effort\"). main_session: what sdd-bootstrap writes into the project's .claude/settings.json (model, effortLevel). agents: the plugin's own subagents (agents/*.md); their frontmatter must say the same model and effort (a self-test checks it). Aliases (opus, sonnet, haiku) on purpose: they follow new models and gateways translate them."
   },
   "sf_skills_release": "1.66.0",
   "method_plugin": "sdd-salesforce",
@@ -60,6 +61,42 @@
       "node",
       "npx"
     ]
+  },
+  "models": {
+    "main_session": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "agents": {
+      "sdd-explorer": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "sdd-author": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "sdd-author-logic": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "sdd-reviewer": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "sdd-security-reviewer": {
+        "model": "opus",
+        "effort": "xhigh"
+      },
+      "sdd-browser-check": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "sdd-checker": {
+        "model": "haiku",
+        "effort": "low"
+      }
+    }
   },
   "areas": {
     "agentforce": {

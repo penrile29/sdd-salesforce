@@ -31,13 +31,16 @@ answers.json holds the interview answers:
      "approver": "…", "profile": "full|light (optional, full)", "autonomy": "strict|critical (light: critical)",
      "areas": ["agentforce", …], "client_sources": "…", "internal_only": "…", "channels": "…",
      "date": "YYYY-MM-DD (optional)", "language": "language of the documents, e.g. «es» (optional)",
-     "browser": true|false (optional; by default, true if an area of the catalog's «browser.areas» is planned)}
+     "browser": true|false (optional; by default, true if an area of the catalog's «browser.areas» is planned),
+     "session_model": true|false (optional, true)}
     All values are text, except areas (a list of texts), and they cannot contain double quotes, backslashes or line
     breaks (they would break the frontmatter). A null counts as a missing key. The Spanish keys and values of 0.2 and
     0.3 are accepted as aliases (sdd_vocab.ANSWER_KEYS); if a key comes in both languages, the English one wins with a
     warning. With «profile» «light», the autonomy is «critical» (another one is ignored with a warning). With «browser»,
 it also writes .mcp.json with the pinned Playwright MCP (skills-by-area.json, «browser»); an existing .mcp.json without
-a «playwright» server is merged.
+a «playwright» server is merged. With «session_model», it writes the recommended model and effort of the main session
+(skills-by-area.json, «models.main_session») into .claude/settings.json; an existing one keeps its other keys and, if
+it already has a model or an effort, its own value, with a warning.
 
 Exit code: 0 if it generates (or dry-runs with no conflicts); 2 if there are conflicts or the answers are not valid; 1
 if something is missing from the plugin.
@@ -79,6 +82,15 @@ def mcp_server():
                      "--output-dir", ".playwright/output"]}
 
 
+def main_session():
+    """Recommended model and effort of the main session (catalog «models.main_session»), as .claude/settings.json keys."""
+    try:
+        m = (json.loads(CATALOG.read_text(encoding="utf-8")).get("models") or {}).get("main_session") or {}
+    except (OSError, ValueError):
+        m = {}
+    return {"model": m.get("model") or "opus", "effortLevel": m.get("effort") or "high"}
+
+
 def plugin_version():
     try:
         return str(json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("version") or "")
@@ -87,9 +99,11 @@ def plugin_version():
 
 REQUIRED = ["project", "client", "org", "expiry", "approver"]
 TEXTS = REQUIRED + ["autonomy", "profile", "client_sources", "internal_only", "channels", "date", "language"]
-KNOWN = set(TEXTS) | {"areas", "browser"}
+KNOWN = set(TEXTS) | {"areas", "browser", "session_model"}
 CATALOG = PLUGIN / "skills" / "sdd-method" / "scripts" / "skills-by-area.json"
 MCP = ".mcp.json"
+SETTINGS = ".claude/settings.json"
+MAX_FILES = 22  # CA-BOOT-02.1: what a new project gets, everything counted (light, with the browser and the settings)
 # Default answers: they end up in the generated files.
 DEFAULTS = {
     "areas": [],
@@ -158,8 +172,9 @@ def load_answers(answers):
     data["autonomy"] = V.VALUES["autonomy"].get(data["autonomy"], data["autonomy"])
     if data["autonomy"] not in V.AUTONOMIES:
         raise ValueError("autonomy must be %s, not \"%s\"" % (" or ".join(V.AUTONOMIES), raw[origin["autonomy"]]))
-    if "browser" in data and not isinstance(data["browser"], bool):
-        raise ValueError("\"%s\" must be true or false" % origin["browser"])
+    for key in ("browser", "session_model"):
+        if key in data and not isinstance(data[key], bool):
+            raise ValueError("\"%s\" must be true or false" % origin[key])
     r = dict(DEFAULTS)
     r.update({k: v for k, v in data.items() if v not in (None, "")})
     if "language" in r:
@@ -170,6 +185,7 @@ def load_answers(answers):
     if "browser" not in r:
         ui = set(browser_catalog().get("areas") or [])
         r["browser"] = bool(ui & set(r["areas"]))
+    r.setdefault("session_model", True)
     r["date"] = r.get("date") or datetime.date.today().isoformat()
     try:
         datetime.date.fromisoformat(r["date"])
@@ -243,6 +259,8 @@ def plan(r):
           ("sdd.config.json", "config", None)]
     if r.get("browser"):
         p.append((MCP, "mcp", None))
+    if r.get("session_model"):
+        p.append((SETTINGS, "settings", None))
     return p
 
 
@@ -251,6 +269,8 @@ def content(kind, source, r, target_rel):
         return ""
     if kind == "copy":
         return source.read_text(encoding="utf-8")
+    if kind == "settings":
+        return json.dumps(main_session(), ensure_ascii=False, indent=2) + "\n"
     if kind == "mcp":
         return json.dumps({"mcpServers": {"playwright": mcp_server()}}, ensure_ascii=False, indent=2) + "\n"
     if kind == "config":
@@ -261,6 +281,8 @@ def content(kind, source, r, target_rel):
             method["language"] = r["language"]
         cfg = {"project": r["project"], "org_alias": r["org"], "areas": r["areas"], "method": method,
                "environment": {"browser": bool(r.get("browser"))}}
+        if not r.get("session_model"):
+            cfg["environment"]["session_model"] = False  # the choice is recorded, so the check does not warn
         return json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
     return render(source.read_text(encoding="utf-8"), r, target_rel)
 
@@ -301,6 +323,26 @@ def merge_mcp(current):
         return None
     servers["playwright"] = mcp_server()
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def merge_settings(current):
+    """The project's .claude/settings.json with the missing model keys added, and the warnings for the ones it keeps.
+
+    Returns (text or None if nothing is missing, warnings); text "" if the file is not a valid JSON object."""
+    try:
+        data = json.loads(current)
+    except ValueError:
+        return "", []
+    if not isinstance(data, dict):
+        return "", []
+    warnings, added = [], False
+    for key, value in main_session().items():
+        if key not in data:
+            data[key], added = value, True
+        elif data[key] != value:
+            warnings.append("%s already has «%s»: «%s» (the recommendation is «%s»): it is kept"
+                            % (SETTINGS, key, data[key], value))
+    return (json.dumps(data, ensure_ascii=False, indent=2) + "\n" if added else None), warnings
 
 
 def existing_seed(target):
@@ -346,6 +388,14 @@ def bootstrap(target, r, dry_run=False, add_missing=False, replace_readme=False)
             elif json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["playwright"] != mcp_server():
                 res["warnings"].append("%s already has a «playwright» server different from the pinned one (%s): it "
                                        "is kept" % (rel, mcp_server()["args"][1]))
+        elif rel == SETTINGS:
+            merged, kept = merge_settings(path.read_text(encoding="utf-8"))
+            res["warnings"] += kept
+            if merged:
+                res["merge"].append(rel)
+                work.append((path, merged))
+            elif merged == "":
+                (res["skipped"] if add_missing else res["conflicts"]).append(rel)
         elif rel == "README.md" and SFDX_README in path.read_text(encoding="utf-8") and replace_readme:
             res["replace"].append(rel)
             work.append((path, text))
@@ -466,9 +516,10 @@ def self_test():
         for rel in ["CLAUDE.md", ".gitignore", seed, "docs/delivery-plan/status.md", "docs/delivery-plan/integration.md",
                     "docs/delivery-plan/step-reports/.gitkeep", "docs/client/.gitkeep", "sdd.config.json"]:
             check((d1 / rel).exists(), "empty: missing " + rel)
-        # CA-BOOT-02.1: 20 files or fewer, no method scripts or decisions, one seed and the adopted version
+        # CA-BOOT-02.1: 22 files or fewer, all of them counted (also .claude/settings.json and, with the browser,
+        # .mcp.json), no method scripts or decisions, one seed and the adopted version
         generated = [f for f in d1.rglob("*") if f.is_file()]
-        check(len(generated) <= 20, "v0.2: generates %d files (at most 20)" % len(generated))
+        check(len(generated) <= MAX_FILES, "v0.2: generates %d files (at most %d)" % (len(generated), MAX_FILES))
         check(not (d1 / "scripts").exists(), "v0.2: copies scripts/ into the project")
         check([f.name for f in (d1 / "knowledge/decisions").glob("*.md")] == [Path(seed).name],
               "v0.2: there is not exactly one seed")
@@ -597,6 +648,13 @@ def self_test():
         r = load_answers(dict(base, areas=["lwc"]))
         check(r["browser"] is True, "CA-NAV-01.1: a UI area does not propose the browser by default")
         bootstrap(d9, r)
+        n9 = len([f for f in d9.rglob("*") if f.is_file()])
+        check(n9 <= MAX_FILES, "CA-BOOT-02.1: with the browser, it generates %d files (at most %d)" % (n9, MAX_FILES))
+        d9b = tmp / "light-browser"
+        bootstrap(d9b, load_answers(dict(base, profile="light", areas=["lwc"])))
+        n9b = len([f for f in d9b.rglob("*") if f.is_file()])
+        check(n9b <= MAX_FILES, "CA-BOOT-02.1: light with the browser generates %d files (at most %d)"
+              % (n9b, MAX_FILES))
         mcp = json.loads((d9 / MCP).read_text())["mcpServers"]["playwright"]
         pinned = "%s@%s" % (browser_catalog()["package"], browser_catalog()["version"])
         check(mcp["args"][1] == pinned and "chromium" in mcp["args"] and ".playwright/profile" in mcp["args"],
@@ -617,6 +675,49 @@ def self_test():
         try:
             load_answers(dict(base, browser="yes"))
             check(False, "browser: a text is accepted")
+        except ValueError:
+            pass
+        # CA-MOD-01.2: the main session's model and effort in .claude/settings.json
+        check(json.loads((d9 / SETTINGS).read_text()) == {"model": "opus", "effortLevel": "high"},
+              "CA-MOD-01.2: .claude/settings.json without the recommended model: %s" % (d9 / SETTINGS).read_text())
+        check(main_session() == {"model": "opus", "effortLevel": "high"}, "CA-MOD-01.2: catalog main_session: %s"
+              % main_session())
+        d10 = tmp / "settings"
+        (d10 / ".claude").mkdir(parents=True)
+        (d10 / SETTINGS).write_text(json.dumps({"permissions": {"allow": ["Bash(git status)"]}, "model": "sonnet"}))
+        res = bootstrap(d10, load_answers(base))
+        st = json.loads((d10 / SETTINGS).read_text())
+        check(SETTINGS in res["merge"] and st == {"permissions": {"allow": ["Bash(git status)"]}, "model": "sonnet",
+                                                  "effortLevel": "high"},
+              "CA-MOD-01.2: an existing settings.json loses keys or its model: %s" % st)
+        check(any("«model»: «sonnet»" in w and "it is kept" in w for w in res["warnings"]),
+              "CA-MOD-01.2: no warning for the model that is kept: %s" % res["warnings"])
+        res = bootstrap(d10, load_answers(base), add_missing=True)
+        check(SETTINGS not in res["merge"] + res["conflicts"], "CA-MOD-01.2: a complete settings.json is touched again")
+        d11 = tmp / "no-settings"
+        bootstrap(d11, load_answers(dict(base, session_model=False)))
+        check(not (d11 / SETTINGS).exists(), "CA-MOD-01.2: with session_model false, settings.json is created")
+        check(json.loads((d11 / "sdd.config.json").read_text())["environment"].get("session_model") is False,
+              "F-012: a «no» to session_model is not recorded in sdd.config.json")
+        check(".claude/worktrees/" in (d11 / ".gitignore").read_text().splitlines(),
+              "F-015: the author subagents' worktrees are not ignored")
+        (d11 / ".claude").mkdir(exist_ok=True)
+        (d11 / SETTINGS).write_text("not json")
+        res = bootstrap(d11, load_answers(base), add_missing=True)
+        check(SETTINGS in res["skipped"] and (d11 / SETTINGS).read_text() == "not json",
+              "CA-MOD-01.2: an invalid settings.json is not left untouched: %s" % res)
+        # CA-MOD-01.3: an older project (no settings.json) gets it with --add-missing, and nothing else changes
+        d12 = tmp / "older"
+        bootstrap(d12, load_answers(dict(base, session_model=False)))
+        before = {f.relative_to(d12).as_posix(): f.read_bytes() for f in d12.rglob("*") if f.is_file()}
+        res = bootstrap(d12, load_answers(base), add_missing=True)
+        after = {f.relative_to(d12).as_posix(): f.read_bytes() for f in d12.rglob("*") if f.is_file()}
+        check(res["create"] == [SETTINGS] and set(after) - set(before) == {SETTINGS} and
+              all(after[k] == v for k, v in before.items()),
+              "CA-MOD-01.3: --add-missing changes more than settings.json: %s" % res["create"])
+        try:
+            load_answers(dict(base, session_model="yes"))
+            check(False, "session_model: a text is accepted")
         except ValueError:
             pass
         # The strict autonomy (full profile)

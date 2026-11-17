@@ -4,6 +4,38 @@ Each project records in its decision 001 and in `sdd.config.json` the version of
 plugin is a different one, the start hook and `check-environment.py` warn about it: check here what changed and, if it
 affects the project, record it with a decision.
 
+## 0.6.0 · 2026-11-17 (release)
+
+**Models and effort per role.** The plugin brings seven subagents (`agents/`), each with its recommended model and
+effort, so nobody has to choose: `sdd-explorer` (Sonnet, medium) for each discovery front, read-only; `sdd-author`
+(Sonnet, medium) for declarative metadata, flows, LWC, permissions and level 0-1 changes; `sdd-author-logic` (Opus,
+high) for Apex, agent logic, integrations and level 2-3 changes; `sdd-reviewer` (Opus, high) for the independent review;
+`sdd-security-reviewer` (Opus, xhigh) as a second, security perspective at level 3 and for agents;
+`sdd-browser-check` (Sonnet, medium) for the browser checks, one at a time; and `sdd-checker` (Haiku, low) for
+mechanical checks. The authors work in their own worktree. The `sdd-method` skill gains the section "Models and
+effort" with the table and the rules: launch the plugin's subagents by type, do not pass `model` in the call unless the
+approver asks (nor `effort`), and fall back to `general-purpose` with the same brief (an author with
+`isolation: worktree`; recorded in `status.md`) if one is not loaded.
+The same in full and in light. The ADLC subagents keep their own configuration.
+
+**Main session.** `sdd-bootstrap` asks whether to set the recommended model for the main session and writes
+`model: "opus"` and `effortLevel: "high"` into the project's `.claude/settings.json`; an existing file keeps its other
+keys and, if it already has a model or an effort, its own values, with a warning. A 0.5 project gets it with
+`--add-missing`. A «no» is recorded as `environment.session_model: false`. The file applies from the next session
+that starts in the project. Fable is only an occasional recommendation for a very complex design, never the default. The values
+live in a new `models` block of `skills-by-area.json`, with aliases (`opus`, `sonnet`, `haiku`); a self-test checks
+that the subagents' frontmatter and the skill's table say the same.
+
+**Environment.** `check-environment.py` adds a "Models" line and `models` to the inventory, and warns (never blocks,
+in either profile) when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` overrides the models per role or
+`CLAUDE_CODE_EFFORT_LEVEL` the efforts, when the project's `.claude/settings.json` has no model or effort for the main
+session (or is not valid JSON), and when the machine's managed settings do not
+allow a model (`availableModels`) or an effort (`maxEffortLevel`) of the table.
+
+**Worktrees.** The generated `.gitignore` ignores `.claude/worktrees/` (the author subagents' worktrees, which `git add
+-A` would otherwise commit as embedded repositories) and `.claude/settings.local.json`; `--add-missing` adds them to
+an existing project.
+
 ## 0.5.0 · 2026-11-12 (release)
 
 **Light profile.** A project is `full` (the whole method, as before) or `light` (`method.profile`). Light keeps the

@@ -1,6 +1,8 @@
-# Common brief for author sessions
+# Common brief for authors
 
-The orchestrator sends each author session this brief plus the individual assignment below. The rules of the
+The orchestrator sends each author this brief plus the individual assignment below. By default, the author is one of
+the plugin's subagents, `sdd-author` or `sdd-author-logic` (`sdd-method` skill, "Models and effort"), in its own
+worktree; a separate author session follows the same brief. The rules of the
 `sdd-method` skill and the project's `CLAUDE.md` still apply; this does not replace them.
 
 ## Common rules

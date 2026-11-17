@@ -1,6 +1,6 @@
 ---
 name: sdd-method
-description: "Rules of the sdd-salesforce method in a project with sdd.config.json: the Plan → Design → Execution → Review cycle with its gates, roles, Definition of Done, escalation, communication, language, guided conversation, environment verification, change requests (changes after the Design gate), the full and light profiles, parallel orchestration with subagents and the browser for tests. Use it when starting work in an sdd project, when moving to another stage, before a change after the Design gate and to run the environment and traceability checks; also when, in an sdd project, the user says “start”, “continue”, “where are we?”, “I approve”, “there is a bug in…”, “change this requirement or AC” or “record this”, even if they do not name the skill."
+description: "Rules of the sdd-salesforce method in a project with sdd.config.json: the Plan → Design → Execution → Review cycle with its gates, roles, Definition of Done, escalation, communication, language, guided conversation, environment verification, change requests (changes after the Design gate), the full and light profiles, parallel orchestration with subagents, the recommended model and effort per role and the browser for tests. Use it when starting work in an sdd project, when moving to another stage, before a change after the Design gate and to run the environment and traceability checks; also when, in an sdd project, the user says “start”, “continue”, “where are we?”, “I approve”, “there is a bug in…”, “change this requirement or AC” or “record this”, even if they do not name the skill."
 ---
 
 # sdd-method
@@ -92,8 +92,8 @@ this skill where they differ; everything else applies as it is.
    `knowledge/discovery/` and `questions.md`, without asking for an OK).
    - **First, the environment verification** (below).
    - Then the **discovery**: the customer's sources (`docs/client/`), a snapshot of the org (`docs/baseline/`),
-     official documentation and internal Slack, read-only. It goes into `knowledge/discovery/`; open questions, into
-     `questions.md`. If it reveals new areas, repeat the verification.
+     official documentation and internal Slack, read-only, with one `sdd-explorer` per front in parallel. It goes into
+     `knowledge/discovery/`; open questions, into `questions.md`. If it reveals new areas, repeat the verification.
    - → **Plan gate:** the approver validates the discovery and the environment inventory (no gaps, or the gaps
      accepted as a decision). On approval, the tag `baseline-<date>` is set.
 2. **Design.**
@@ -160,9 +160,12 @@ the thread: it decides which skill is needed, loads it and tells the user where 
 - **Verifier (reviewer):** reviews what it did not write, with a separate context; does not fix anything unless asked.
 - **Orchestrator and integrator:** the main session. Assigns steps, reserves files, checks the step report, merges,
   is **the only one that deploys** and the only one that writes `status.md`. Does not review its own changes. Its
-  startup template is in `references/orchestrator.md`; the rules for author sessions, in `references/author-brief.md`.
+  startup template is in `references/orchestrator.md`; the rules for authors, in `references/author-brief.md`.
 
-In Agentforce, the ADLC subagents: `adlc-author` and `adlc-engineer` (author), `adlc-qa` (reviewer).
+The plugin brings a subagent for each role, with its model and effort (section "Models and effort"):
+`sdd-explorer`, `sdd-author`, `sdd-author-logic`, `sdd-reviewer`, `sdd-security-reviewer`, `sdd-browser-check` and
+`sdd-checker`. In Agentforce, for the `.agent` file, the ADLC subagents: `adlc-author` and `adlc-engineer` (author),
+`adlc-qa` (reviewer).
 
 ## Skills by stage
 
@@ -220,15 +223,48 @@ In both profiles; the default way of executing the plan.
   thing are not launched at the same time. The shared files (profiles, permission sets, layouts, FlexiPages, the
   `.object` files of shared objects) belong to the orchestrator: authors request the change as a patch in their step
   report, and the orchestrator applies it when it closes each batch.
-- **Authors as subagents** (the Agent tool with `isolation: worktree`), with the common brief
-  (`references/author-brief.md`) and the assignment. For an Agentforce agent, `adlc-author` and `adlc-engineer`. Launch
-  in one message every step that is ready and does not collide; the results come back to you in the same turn.
-- **One reviewer per step,** also a subagent, with a separate context: `independent-code-review`, or `adlc-qa` for the
-  `.agent`. It is independent review (M-01): neither the author nor the orchestrator reviews it.
+- **Authors as subagents** (`sdd-author` or `sdd-author-logic`, which work in their own worktree; section "Models and
+  effort"), with the common brief (`references/author-brief.md`) and the assignment. For the `.agent` file,
+  `adlc-author` and `adlc-engineer`. Launch in one message every step that is ready and does not collide; the results
+  come back to you in the same turn.
+- **One reviewer per step,** also a subagent, with a separate context: `sdd-reviewer` (`independent-code-review`), or
+  `adlc-qa` for the `.agent`; at level 3 and in the safety review of an agent, also `sdd-security-reviewer`. It is
+  independent review (M-01): neither the author nor the orchestrator reviews it.
 - **Serial integration:** there is a single org. The orchestrator merges and deploys one step at a time and verifies it
-  in the org, with the browser if the step has UI AC.
+  in the org, with the browser if the step has UI AC (it can delegate the browser check to `sdd-browser-check`, one at
+  a time).
 - Separate author sessions still work in `full` (for example, a very long step); then the handover between sessions of
   `references/orchestrator.md` applies.
+
+## Models and effort
+
+The plugin's subagents carry their model and effort, so each role uses the recommended one without anyone choosing.
+The criterion: **Opus where a mistake accumulates or reaches the org** (orchestrating and integrating, logic, review),
+**Sonnet for volume** (discovery, declarative metadata, the browser) and **Haiku for mechanical work**. The same in
+both profiles: in light the reviewer stays on Opus, because there it is the only review left.
+
+| Who | Role and when | Model | Effort |
+|---|---|---|---|
+| Main session | Orchestrator and integrator: the only one that deploys and writes `status.md` | `opus` | `high` |
+| `sdd-explorer` | Plan: one discovery front each (customer's sources, org snapshot, documentation, Slack); read-only, returns its report | `sonnet` | `medium` |
+| `sdd-author` | Execution: steps with declarative metadata, flows, LWC, permissions or synthetic data; level 0-1 changes | `sonnet` | `medium` |
+| `sdd-author-logic` | Execution: steps with Apex, agent logic or integrations; level 2-3 changes | `opus` | `high` |
+| `sdd-reviewer` | Independent review of each step and, in full, of the spec and the plan | `opus` | `high` |
+| `sdd-security-reviewer` | Second, security perspective: level 3 and the safety review of an agent | `opus` | `xhigh` |
+| `sdd-browser-check` | The browser check of the UI AC and the demo walkthrough; one at a time | `sonnet` | `medium` |
+| `sdd-checker` | Environment and traceability checks, package scans and long test or dry-run results, returned verbatim | `haiku` | `low` |
+
+- **Main session:** the project's `.claude/settings.json` (`model`, `effortLevel`), which `sdd-bootstrap` writes when
+  the user accepts it. For a very complex Design (several clouds, integrations or a multi-subagent agent), the approver
+  may choose `fable` with `/model` in that session, and go back to `opus` for Execution; it is never the default.
+- **Launch the plugin's subagents by their type** (`sdd-salesforce:<name>`) and **do not pass `model` or `effort` in
+  the call** unless the approver asks for it for that step: they override the recommendation.
+- **Choosing the author:** `sdd-author-logic` if the step's `Skill` is Apex, agent or integration, if its `Touches`
+  include `.cls`, `.trigger` or the logic behind the agent's actions, or if the change is level 2-3; otherwise
+  `sdd-author`.
+- **If a plugin subagent is not in your list of agent types,** use `general-purpose` with the same brief (an author
+  with `isolation: worktree`, so that parallel authors do not share the checkout), say so and record it in
+  `status.md`. The ADLC subagents keep their own configuration.
 
 ## Browser
 
@@ -266,8 +302,11 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/check-environment.py --query-org
 - `--query-org` only reads the API version of the `org_alias` in `sdd.config.json`; it does not use the default org
   or show the token, so there is no need to confirm the target org first. Without a login on that alias, the error is
   one more blocker, or you pass the version the approver gives you with `--api-org <version>`.
-- Compare the result with the list of skills in your session, which is the source of truth. The inventory is written
-  to `docs/baseline/`.
+- Compare the result with the list of skills in your session, which is the source of truth, and the plugin's
+  subagents of its "Models" line with your list of agent types. The inventory is written to `docs/baseline/`.
+- **Model warnings** (a subagent model or an effort forced by the environment, the main session's model missing from
+  the project's `.claude/settings.json`, managed settings that do not allow a model or an effort of the table) never
+  block: mention them at the Plan gate.
 - **Blockers:** a required skill missing or shadowed, a tool or API below the minimum, or the API not checked. Each one
   goes into `questions.md` as soon as it appears, without waiting for the verification to finish or asking for an OK.
   The Plan gate does not pass unless the approver accepts the gap as a decision.
@@ -347,5 +386,5 @@ level. A change that grows goes back to triage; one discovered while building is
 - `references/rules.md`: the why of each rule (M-01 to M-12) and what was discarded.
 - `references/browser.md`: the browser with Playwright, its setup, its limits and the Salesforce gotchas.
 - `references/orchestrator.md`: the template to start or resume the orchestrator.
-- `references/author-brief.md`: the common rules of an author session and its assignment.
+- `references/author-brief.md`: the common rules of an author (subagent or session) and its assignment.
 - `references/communication.md`: the protocol for channels, acknowledgement and delivery verification.

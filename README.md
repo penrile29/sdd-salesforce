@@ -10,9 +10,10 @@ teaches Claude to work with this method:
 5. Human gates at the points that change the product.
 
 Two profiles: **full**, the whole method, and **light**, the same gates and the same spec with AC with less ceremony
-around them, for demos. UI tests use Playwright's own Chromium, per project.
+around them, for demos. UI tests use Playwright's own Chromium, per project. Each role (explorer, author, reviewer,
+security reviewer, browser, checks) is a subagent of the plugin with its recommended model and effort.
 
-Author: **Pedro Fernández Enrile, Principal SE**. Version 0.5.0 (changes in [CHANGELOG.md](CHANGELOG.md)).
+Author: **Pedro Fernández Enrile, Principal SE**. Version 0.6.0 (changes in [CHANGELOG.md](CHANGELOG.md)).
 
 The methodology, explained for the team, is in [GUIDE.md](GUIDE.md).
 [MAP.html](https://penrile29.github.io/sdd-salesforce/MAP.html) is an interactive map of the files that the method
@@ -33,6 +34,10 @@ development repository: they are not part of the package.
 | `create-gotcha` | Traps already paid for, with their evidence |
 | `read-knowledge` | Reads the why of the current project (never from other customers' folders) |
 | `sdd-help` | For newcomers: what the plugin is, what it installs, how to use it in a simple or complex POC, good SDD practices in Salesforce and where the guide and the map are. Ask "what is sdd-salesforce?" or "how do I start?" |
+
+**Subagents** (in `agents/`), one per role, each with its recommended model and effort (section "Models and effort"
+below): `sdd-explorer`, `sdd-author`, `sdd-author-logic`, `sdd-reviewer`, `sdd-security-reviewer`,
+`sdd-browser-check` and `sdd-checker`. The orchestrator launches them; you do not need to call them.
 
 **Hooks**, which only act inside a project with `sdd.config.json` (in a Salesforce project that does not use the
 method yet, or in an empty folder, the start hook only adds a line so that Claude offers to bootstrap it if you are
@@ -162,8 +167,8 @@ explains the method. They are not needed.
   method's rule applies.
 - **Nor does the knowledge:** `read-knowledge` only reads the current project's, even if there are sibling folders
   with their own.
-- **A simple POC** uses the same with less ceremony: one or two waves, level 1 or 2 steps and a single session that
-  writes, with a subagent that reviews. The handover and the queue are used the same way; orchestration across several
+- **A simple POC** uses the same with less ceremony: one or two waves, level 1 or 2 steps and an author subagent,
+  with a reviewer subagent. The handover and the queue are used the same way; orchestration across several
   author sessions, only if needed.
 
 ## How the work is split: profile and autonomy
@@ -190,3 +195,30 @@ Playwright MCP pinned by the plugin, with its own Chromium and its profile in `.
 Browser pane and Claude in Chrome are not used: they are disabled in enterprise orgs. You approve the MCP the first
 time, open a new session in the project and log in to the org by hand in the Chromium window. UI AC are verified with
 `browser check`, and the demo walkthrough is run in Chromium. Details in `skills/sdd-method/references/browser.md`.
+
+## Models and effort
+
+The method orchestrates a lot of work in parallel, so the plugin brings the model for each role instead of leaving it
+to each person. The criterion: Opus where a mistake accumulates or reaches the org, Sonnet for volume and Haiku for
+mechanical work. The same in full and in light.
+
+| Who | Does | Model | Effort |
+|---|---|---|---|
+| Main session | Orchestrates, integrates and deploys | Opus | high |
+| `sdd-explorer` | One discovery front each, in parallel (read-only) | Sonnet | medium |
+| `sdd-author` | Declarative metadata, flows, LWC, permissions, synthetic data; level 0-1 changes | Sonnet | medium |
+| `sdd-author-logic` | Apex, agent logic, integrations; level 2-3 changes | Opus | high |
+| `sdd-reviewer` | Independent review of each step (and, in full, of the spec and the plan) | Opus | high |
+| `sdd-security-reviewer` | Second, security perspective at level 3 and for agents | Opus | xhigh |
+| `sdd-browser-check` | Browser checks of the UI and the demo walkthrough | Sonnet | medium |
+| `sdd-checker` | Mechanical checks, returned verbatim | Haiku | low |
+
+- The subagents carry their model and effort in their definition. The main session's comes from the project's
+  `.claude/settings.json`, which the bootstrap writes if you accept it (`model: "opus"`, `effortLevel: "high"`); you
+  can still change it with `/model`. It applies from the next session that starts in the project.
+- The plugin uses aliases (`opus`, `sonnet`, `haiku`), so it follows new models and works through gateways that
+  translate them. For a very complex design you may switch the session to `fable` with `/model`; it costs twice as
+  much as Opus and is never the default.
+- `check-environment.py` warns if `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` or `CLAUDE_CODE_EFFORT_LEVEL` overrides the
+  models or the efforts per role, if the project has no model for the main session (unless it chose not to have one), or if your organization's managed settings do not allow a model or an effort of
+  the table. The ADLC subagents keep their own configuration.
