@@ -13,7 +13,7 @@ Two profiles: **full**, the whole method, and **light**, the same gates and the 
 around them, for demos. UI tests use Playwright's own Chromium, per project. Each role (explorer, author, reviewer,
 security reviewer, browser, checks) is a subagent of the plugin with its recommended model and effort.
 
-Author: **Pedro Fernández Enrile, Principal SE**. Version 0.6.0 (changes in [CHANGELOG.md](CHANGELOG.md)).
+Author: **Pedro Fernández Enrile, Principal SE**. Version 0.6.1 (changes in [CHANGELOG.md](CHANGELOG.md)).
 
 The methodology, explained for the team, is in [GUIDE.md](GUIDE.md).
 [MAP.html](https://penrile29.github.io/sdd-salesforce/MAP.html) is an interactive map of the files that the method

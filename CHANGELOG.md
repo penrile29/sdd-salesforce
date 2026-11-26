@@ -4,6 +4,24 @@ Each project records in its decision 001 and in `sdd.config.json` the version of
 plugin is a different one, the start hook and `check-environment.py` warn about it: check here what changed and, if it
 affects the project, record it with a decision.
 
+## 0.6.1 · 2026-11-26 (release)
+
+**The `sf` guard no longer reads heredoc text as commands.** Before, writing `status.md` or notes with `cat > file
+<<'EOF'`, or a commit message with `git commit -m "$(cat <<'EOF' … EOF)"`, asked for confirmation, or was denied, if the
+text named an `sf` command. Now the body of a heredoc is left out only when it is clearly data: it goes to `cat` or
+`tee` (to the output or to a file that is not a script), or it is the quoted text of `"$(cat <<EOF …)"` in `git commit`,
+`git tag` or `gh pr|issue|release`; and every other command of the call is harmless (`cat`, `echo`, `ls`, `mkdir`, `git
+add`…; `git` and `gh` only if no heredoc writes a file, because they can run the repository's hooks). Any other heredoc
+is checked as before (`bash <<EOF`, `| bash`, a file run in the same call, `make`, `eval`, `source /dev/stdin`, groups
+and loops piped to a shell), and one that is never closed is checked as a whole. In a heredoc whose delimiter is not
+quoted (`<<EOF`), the shell runs the `$( … )` and backticks of its text, so the guard checks them.
+
+**Quotes in a comment or in a heredoc no longer hide the commands after them.** In 0.6.0, an apostrophe in a comment (`#
+Deploy the project's metadata`) or in the text of a heredoc (`Today's work`) made the guard skip the `sf` commands that
+followed it in the same call, even a deploy to another org or `sf agent activate`. Now a comment ends at its line, and
+each heredoc body is read apart from the rest of the call. Nothing else changes: projects on 0.6.0 do not need a
+decision.
+
 ## 0.6.0 · 2026-11-17 (release)
 
 **Models and effort per role.** The plugin brings seven subagents (`agents/`), each with its recommended model and
