@@ -41,11 +41,11 @@ relevant. Declare the areas you could not examine.
 ### Contract and acceptance
 
 Relate each changed behaviour to the spec, active decisions and requirements. Check inputs, outputs, errors,
-compatibility and invariants. A test that describes the current code does not show that it meets the requirement. If
-a decisive product rule is missing, record the question instead of inventing the expected result. Check that each AC
-in scope has its verification, that the test references its ID and, at level 3 (contracts, identity and permissions,
-irreversible data or settings, and integrations) and in Apex and agent logic, that it was written before the
-implementation (history). An AC without verification is a finding, not an observation.
+compatibility and invariants. A test that describes the current code does not show that it meets the requirement. If a
+decisive product rule is missing, record the question instead of inventing the expected result. Check that each AC in
+scope has its verification, that the test references its ID and, at level 3 (contracts, identity and permissions,
+irreversible data or settings, and integrations), that it was written before the implementation (history). An AC without
+verification is a finding, not an observation.
 
 Distinguish delivering a component from real integration. If the assignment is only the component, record the limit;
 if it requires the full flow, verify its connection from the real entry point, not only through a direct call from a
@@ -53,9 +53,9 @@ test.
 
 ### Correctness and composition
 
-Choose scenarios according to risk: errors and recovery, repetition/idempotency, missing versus empty data, reverse
-transitions, concurrent writes, authorization, migrations and volume. Do not turn this list into a mandatory checklist
-for every change.
+Choose scenarios according to risk in the project's context (in a POC or a demo: synthetic data and known users):
+errors and recovery, repetition/idempotency, missing versus empty data, reverse transitions, concurrent writes,
+authorization, migrations and volume. Do not turn this list into a mandatory checklist for every change.
 
 In persistent state, compare required behaviour, materialized state and reconstruction where they exist. Two paths
 producing the same result does not rule out both being wrong. In concurrency, check the effective scope of locks and
@@ -73,9 +73,18 @@ Review changes to expectations, goldens, skips, xfail, filters and exemptions. I
 loses significant differences, whether a comparison only covers one direction, or whether a matching allows many
 elements against one when it must be bijective.
 
-Do not accept deleting scenarios, widening exemptions or adding xfail as the fix for a defect the contract requires. A
-legitimate contract change needs its corresponding decision and acceptance. Do not demand trivial new tests for
-low-impact changes: ask for evidence proportionate to the risk.
+Do not accept deleting scenarios, widening exemptions or adding xfail as the fix for a defect the contract requires.
+Removing a scenario, a test or a code path that no current AC asks for is a valid fix, and often the best one
+(`closed_retired`); what is never valid is removing it to hide a defect of a current AC. A legitimate contract change
+needs its corresponding decision and acceptance. Do not demand trivial new tests for low-impact changes: ask for
+evidence proportionate to the risk.
+
+### Simplicity and standard
+
+These are findings, with the same burden of proof: custom work that duplicates something native; logic duplicated
+across steps (compare with `main` for patterns copied from other steps); test hooks in production code
+(`Test.isRunningTest()`, static fields that only tests set); code that is not in the spec's Solution map; and a fix
+that would exceed the spec's Budget, which is escalated instead of requested.
 
 ### Requirements quality (if the candidate is a spec)
 
@@ -89,15 +98,18 @@ low-impact changes: ask for evidence proportionate to the risk.
 
 ## From hypothesis to finding
 
-1. Formulate a reachable scenario, the invariant violated and a concrete consequence.
-2. Look for mechanisms that could refute it: prior validation, filtering, constraints, compensation, consumers that
-   change the interpretation.
+1. Formulate (a) a scenario reachable in the project's context, the invariant violated and a concrete consequence;
+   (b) why the platform does not already cover it; and (c) the cost of the fix.
+2. Look for mechanisms that could refute it: what the platform already guarantees, prior validation, filtering,
+   constraints, compensation, consumers that change the interpretation.
 3. Confirm it with a sufficiently concrete static walkthrough or a minimal reproduction. Label unverified conditions;
    a suspicion without support is not a confirmed defect.
 4. For relevant behavioural bugs, favour a regression test that fails on the defective candidate and passes with the
    fix, plus neighbouring controls when they add value. The base before the change does not always contain the bug.
 5. Use an isolated environment, synthetic data and authorized commands. Do not change the candidate or run against
    production merely for the sake of reviewing. Document dependencies that prevented reproduction.
+
+Without (a) and (b) it is an observation, not a finding.
 
 Keep commands, directory, relevant environment, results and minimal snippets of sanitized evidence. A suite the author
 says they ran is labelled as such until you consult its verifiable result; reading a test is never the same as running
@@ -107,7 +119,7 @@ it.
 
 Review the corrective diff and the adjacent paths. Check whether the case fails before and passes after, or explain why
 static evidence was enough. If the author refutes, verify their premises; do not force a change to correct code just
-to close a comment.
+to close a comment. Minimal fix: when removing and adding close the finding equally, ask for the removal.
 
 When integrating, recheck the affected contracts against the current base. If two changes were correct in isolation
 but not together, open the composition finding and block the affected dependants. Keep the earlier evidence as

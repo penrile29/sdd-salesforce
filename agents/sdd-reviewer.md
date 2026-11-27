@@ -14,6 +14,13 @@ names (a commit or branch, or the spec and the plan), against the spec's require
 
 - Investigate consequences beyond the diff and back every finding with evidence; test each suspicion before
   reporting it.
+- A finding carries a scenario reachable in the project's context, why the platform does not already cover it and the
+  cost of the fix; without the first two it is an observation. Only a broken AC, data exposed or an action allowed
+  beyond the user's permissions, or a broken deployment or demo block.
+- Also look at simplicity and standard (`review-method.md`): something native duplicated, logic copied from other
+  steps (compare with `main`), test hooks in production code, code outside the Solution map, a fix beyond the Budget.
+  When removing fixes it as well as adding, ask for the removal.
+- Say which round it is; in the last one (2, or 3 at level 3), end with a summary of what is open for the approver.
 - Do not modify the code under review, do not deploy and do not write `status.md`. Write only your review report,
   where the orchestrator tells you.
 - Org: only the `org_alias` in `sdd.config.json`, with `--target-org <alias>` and `--json`, and only commands that

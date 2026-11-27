@@ -1,6 +1,6 @@
 ---
 title: "We adopt sdd-salesforce {{VERSION}}"
-description: "The project works with the rules of the sdd-salesforce {{VERSION}} method (M-01 to M-12, in the sdd-method skill), with {{APPROVER}} as approver, the {{PROFILE}} profile, {{AUTONOMY}} autonomy and the channels and areas set at bootstrap"
+description: "The project works with the rules of the sdd-salesforce {{VERSION}} method (M-01 to M-13, in the sdd-method skill), with {{APPROVER}} as approver, the {{PROFILE}} profile, {{AUTONOMY}} autonomy and the channels and areas set at bootstrap"
 updated_at: {{DATE}}
 status: Active
 author: "{{APPROVER}} + sdd-salesforce"
@@ -19,10 +19,10 @@ same ones and they improve together.
 
 ## Decision
 - **The method's rules are those of the plugin's `sdd-method` skill**, version {{VERSION}}: cycle and gates (M-01),
-  local git with tags (M-02), document structure (M-03), orchestration and communication (M-04), "Verified with"
-  (M-05), requirements and AC first with levels 0-3 (M-06), escalation (M-07), verifying the environment (M-08),
-  change requests (M-09), language (M-10), profiles (M-11) and the browser (M-12). They are not copied here. If a new version of the plugin changes
-  something that affects the project, it is recorded with a new decision.
+  local git with tags (M-02), document structure (M-03), orchestration and communication (M-04), "Verified with" (M-05),
+  requirements and AC first with levels 0-3 (M-06), escalation (M-07), verifying the environment (M-08), change requests
+  (M-09), language (M-10), profiles (M-11), the browser (M-12) and standard first (M-13). They are not copied here. If a
+  new version of the plugin changes something that affects the project, it is recorded with a new decision.
 - **Approver:** {{APPROVER}}. Approves the gates and the release, decides what is escalated to them and authorizes
   every external message.
 - **Org:** {{ORG}}, the only one for the project. Local git with no remote.

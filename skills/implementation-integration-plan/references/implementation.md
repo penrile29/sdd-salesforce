@@ -43,19 +43,23 @@ Choose layers according to risk:
 | Delivery | Deployed artefact/version, startup and one representative observable operation |
 | Failures | Retry, recovery, interruption or compensation, according to the contract |
 
-At level 3 (contracts, identity and permissions, irreversible data or settings, and integrations) and in Apex and agent logic, the test comes first: the step's first deliverable is the tests or test cases for its AC, written before the implementation and with the AC ID in the name or in a comment. In Salesforce, with a single integration org, there is no need to show the red by deploying an earlier version: it is enough that the test precedes the implementation in the history (a commit with the test and a stub) and that its oracle detects the failure, even if they are deployed together. In Screen Flows and OmniScripts, test first means writing the test case first. Everywhere else, the AC and its verification are defined before building, and the tests go in the same commit.
+At level 3 (contracts, identity and permissions, irreversible data or settings, and integrations), the test comes first: the step's first deliverable is the tests or test cases for its AC, written before the implementation and with the AC ID in the name or in a comment. In Salesforce, with a single integration org, there is no need to show the red by deploying an earlier version: it is enough that the test precedes the implementation in the history (a commit with the test and a stub) and that its oracle detects the failure, even if they are deployed together. In Screen Flows and OmniScripts, test first means writing the test case first. Everywhere else, the AC and its verification are defined before building, and the tests go in the same commit.
 
 | AC about… | Verification |
 |---|---|
-| Apex logic, triggers and transitions | Apex test with `--code-coverage`; at least one method per AC |
-| Autolaunched and record-triggered flows | Test Mode (Beta), with Scenario Testing Automation and assertions, or an Apex test that fires the flow |
-| Screen Flows | Apex test of their invocable logic and a demo step with evidence; there are no automated Screen Flow tests |
-| Agent | `sf agent test` case (YAML) and a trace of `sf agent preview --use-live-actions` |
+| Standard functionality and configuration (rungs 1-2, M-13) | `native (Verified with <doc>)`, with no `;` or parentheses in `<doc>`: no test of its own; the step report records what was checked in the org |
+| Apex that exposes data, calculates business rules, parses an integration contract or makes irreversible data changes | Apex test with `--code-coverage` (allowed/denied with `runAs` where it exposes data) |
+| Other Apex | The coverage the deployment needs (75 % per class with `RunSpecifiedTests`); its AC is verified where it is observed (demo step, `browser check`, record in the org) |
+| Autolaunched and record-triggered flows | Flow Test (Test Mode) with assertions, or a demo step |
+| Screen Flows | A demo step with evidence or a `browser check`; there are no automated Screen Flow tests (their invocable Apex follows the Apex rows) |
+| Agent | `sf agent test` case (YAML) or a trace of `sf agent preview --use-live-actions` |
 | Permissions and sharing | "Allowed / denied" tests with `System.runAs`, with the permission set assigned (user mode from API 67) |
 | Metadata (objects, fields, CMDT) | `sf project deploy start --dry-run` and a describe or a verification SOQL query; tests, separately |
 | LWC | Jest (`sfdx-lwc-jest`) for the component's logic |
 | React micro-app | Its own unit tests |
 | OmniScripts and site | A step of the demo walkthrough with evidence (screenshot or trace), justified as manual |
+
+No test hooks in production code: no `Test.isRunningTest()` and no static fields whose only purpose is to change behaviour under test; use `HttpCalloutMock`, dependencies passed in (constructor or interface) and `Test.createStub`. Each step deploys with `RunSpecifiedTests` and its test classes; `RunLocalTests` runs once, at the release or before the demo.
 
 Do not impose a ledger, replay, tenancy or AI on projects that do not need them. Do not count a test that reproduces the code's logic as an independent validation of the result.
 
@@ -69,4 +73,4 @@ Also check the reverse direction: every step answers an obligation or an explici
 
 A coverage table shows planning, not correctness. Except for a tweak that changes neither observable behaviour nor contracts, the traceability check reads the IDs from the spec, from `traceability.md` and from the test sources, and validates unknown or duplicate IDs, broken references, cycles, active AC without verification and tests without a match. A local script is enough; a hook can run it when the spec is saved or before the gate. To claim that the tests exist, check that the runner discovers them; to claim that they pass, use a concrete run and review.
 
-Record the findings of each round and their corrections. The closing condition is verified coverage and consistency, or visible blockers, not a preset number of reviews. If the budget runs out first, state what is left to review.
+Record the findings of each round and their corrections. The closing condition is verified coverage and consistency, or visible blockers. In an sdd-salesforce project, after the round cap of the `sdd-method` skill, what is still open goes to the approver with a summary, and the approver decides.

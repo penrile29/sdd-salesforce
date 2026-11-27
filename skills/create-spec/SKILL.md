@@ -96,6 +96,20 @@ tags: [<topics>]
 ## Architecture and source of truth
 <Pieces, responsibilities, and which object or system owns each piece of data.>
 
+## Solution map
+<One row per requirement (or group of AC): the lowest rung that satisfies it (rule M-13) and the piece. Rung 3 needs one
+line with the reason; rung 4, the decision that says why rungs 1 to 3 do not serve. What the customer imposes cites
+their document. Code that is not here is escalated before it is built. Pieces go between backticks, by their file name
+(`OrderService`, `orderList`); a prefix with `*` groups them (`Order*`), never `*` alone, which would hide any new code
+from the check. In a project with code from before, list it too, or group it by prefix.>
+
+| Requirement | Rung | Piece | Why not a lower rung |
+|---|---|---|---|
+
+## Budget
+<Optional. Cost limits as non-functional requirements: agent actions per turn (for example, at most 3), pieces of
+code per area. The reviewer respects them: a fix that would exceed one is escalated, not requested.>
+
 ## Contracts
 <The contracts that unblock parallel work: data model, states and transitions, integrations, identity and access.
 Each contract cites the requirements it satisfies and its invariants.>
@@ -134,21 +148,25 @@ were checked; whatever could not be confirmed, as a pending validation in `quest
 - **Falsifiable AC:** stimulus, observable result and where it is checked. No “fast”, “adequate” or “correct”. They
   also cover the errors, rejections and denied permissions that matter.
 - **Requirements do not prescribe implementation**, except what the customer imposes.
+- **Standard first (M-13):** the Solution map is written in Design, in both profiles. Part 1 still does not prescribe
+  the implementation: the rung goes in Part 2.
+- **Budget (optional):** with an agent, propose the agent actions per turn in Design; the approver decides.
 - **Before moving a part to `Ready`:** its requirements meet the above, do not contradict `Active` decisions, and no
   `[PENDING]` that blocks it remains. Detail in `implementation-integration-plan`, reference
   `discovery-knowledge.md` §2.
 - **No plan or progress in the spec:** neither step checkboxes nor “done”. The status per requirement, if it differs
   from the spec's, lives in `docs/delivery-plan/traceability.md`.
 - **Customer sources:** cited by document and page (“Requirements document v2, p. 12”), not copied.
-- **“Verified with”:** every technical choice and every AC is checked against the area's skills and the official
-  documentation, not only against the customer's design. If something is not documented, it becomes a validation in
-  `questions.md` instead of being taken for granted.
+- **“Verified with”:** every technical choice and every AC is checked, starting from what the platform already does,
+  against the area's skills and the official documentation, not only against the customer's design. If something is
+  not documented, it becomes a validation in `questions.md` instead of being taken for granted.
 - **Changes to a spec that is `Ready` or later:** with the decision or finding that motivates them, linked, and
   reviewing their rows in `traceability.md` and the steps that cite it. It is not rewritten silently.
 - **Change log, from the Design gate on:** every requirement or AC added, modified or removed leaves its row in the
   “Change log”, before the code or in the same commit (Type `ADDED`, `MODIFIED` or `REMOVED`). It is written with
   “Approval: pending”, and what was written is what gets approved: at level 2, by the orchestrator or, if it is
-  escalated, by the approver. A removed AC leaves Part 1 and moves to the exclusions of `traceability.md`.
-  `check-traceability.py` reports an error if an ID changed since the last tag (`release-N` or `design-approved`)
-  without its row. Bugs and tweaks that do not touch the spec do not go here: they go to the queue in `status.md`
-  (the change-request path of the `sdd-method` skill).
+  escalated, by the approver. A removed AC leaves Part 1 and moves to the exclusions of `traceability.md`. Retiring one
+  the customer did not ask for, if it is not P0, is level 1, and `check-traceability.py --retire <ID>` lists what to
+  update. `check-traceability.py` reports an error if an ID changed since the last tag (`release-N` or
+  `design-approved`) without its row. Bugs and tweaks that do not touch the spec do not go here: they go to the queue in
+  `status.md` (the change-request path of the `sdd-method` skill).

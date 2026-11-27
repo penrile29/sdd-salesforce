@@ -16,8 +16,8 @@ worktree; a separate author session follows the same brief. The rules of the
    `docs/delivery-plan/integration.md`). Do not edit shared
    files (permission sets, profiles, dispatchers, CMDT, FlexiPages…): request the change in your step report, as a
    patch. Do not change a frozen contract: propose the change.
-3. **Test first** where the step says so (level 3 and Apex and agent logic; in a light project there is no test-first,
-   but the tests the deployment requires are still written, and the step report only has its verification cases):
+3. **Test first** where the step says so (level 3; in a light project there is no test-first, but the tests of the test
+   policy (`implementation.md`) are still written, and the step report only has its verification cases):
    - first commit: the tests for the AC (with a stub if they do not compile without one) and the **verification
      cases** of your step report, `docs/delivery-plan/step-reports/<step>.md`, under the heading
      `## Verification cases`: for each demo, record, preview or manual-test AC, the stimulus, the expected result and
@@ -30,8 +30,9 @@ worktree; a separate author session follows the same brief. The rules of the
    dry-run with the same scope and test level as the deployment
    (`sf project deploy start --dry-run --source-dir <paths> --test-level RunSpecifiedTests --tests <classes> --target-org <org_alias> --json`),
    Jest and the local tests, and `sf agent validate`.
-5. **Always:** `--json` in `sf`; explicit access mode in Apex; no personal data in logs, errors or responses;
-   synthetic data only.
+5. **Always:** `--json` in `sf`; explicit access mode in Apex; no personal data in logs, errors or responses; synthetic
+   data only; no test hooks in production code (`Test.isRunningTest()`, static fields that only tests set); an Apex test
+   only where the test policy asks for it (`implementation.md`).
 6. **Temporary files:** only in a subfolder of the scratch area named with your step's ID.
 7. **Nothing external:** no Slack, no Support, no customer. If you are blocked by something only the orchestrator or
    the approver knows, ask it in a single message and stop.

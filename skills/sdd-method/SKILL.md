@@ -35,6 +35,9 @@ rules prevail over both in matters of method.
   important lives only in a conversation: if it is needed to resume, it goes into a file.
 - **Knowledge before building:** `Active` decisions, gotchas and the spec for the scope (`read-knowledge`). No
   non-trivial functionality without requirements and AC in the spec (`create-spec`).
+- **Standard first (M-13):** before building, ask what the platform already does. Standard → configuration →
+  declarative → code: each piece goes into the spec's "Solution map" with its rung, and code only with a decision
+  that says why the first three do not serve.
 - **After the Design gate, every change** enters the "Change queue" in `status.md` with its level: 0 bug, 1 tweak,
   2 feature, 3 contract or risk. If it touches the spec, the delta and its row in the "Change log" come before the
   code. One change, one session.
@@ -67,17 +70,17 @@ this skill where they differ; everything else applies as it is.
   approver's OK:** every external message and every irreversible org setting (closed list in `references/rules.md`,
   M-11). Any other org is still denied.
 - **Plan:** the environment verification runs as in full, but its gaps are warnings that go into `questions.md` and the
-  approver sees them at the Plan gate. Discovery: the customer's sources and a minimal snapshot of the org;
-  documentation and Slack only when a question needs them.
-- **Design:** requirements with IDs and AC in the spec (`create-spec`), as always; the design part, brief. Decisions
-  only for a stack, product or licence choice, an irreversible setting or a departure from the method, with "Verified
-  with" in one line. No independent review of the spec and the plan before the Design gate. The delivery plan is a
-  **flat list** of steps `W1.n` (one wave), each with `Satisfies`, `Touches`, `Skill` and, if there is one,
-  `Depends on`; no sizes or critical path (`--graph` is not used).
+  approver sees them at the Plan gate. Discovery: the customer's sources, a minimal snapshot of the org and the
+  standard fit-gap (M-13); documentation and Slack only when a question needs them.
+- **Design:** requirements with IDs and AC in the spec (`create-spec`), as always; the design part, brief, with its
+  Solution map (M-13). Decisions only for a stack, product or licence choice, an irreversible setting, a rung-4 piece of
+  code (M-13) or a departure from the method, with "Verified with" in one line. No independent review of the spec and
+  the plan before the Design gate. The delivery plan is a **flat list** of steps `W1.n` (one wave), each with
+  `Satisfies`, `Touches`, `Skill` and, if there is one, `Depends on`; no sizes or critical path (`--graph` is not used).
 - **Execution:** parallel orchestration with subagents (section "Parallel orchestration"): authors in their own
-  worktrees, one reviewer per step and serial integration. No test-first: the tests the deployment requires (Apex
-  coverage) and the agent cases of the demo walkthrough. The step report only has `## Verification cases`, with the
-  evidence.
+  worktrees, one reviewer per step and serial integration. No test-first: the tests of the test policy (reference
+  `implementation.md`, including the allowed/denied tests of what exposes data) and the agent cases of the demo
+  walkthrough. The step report only has `## Verification cases`, with the evidence.
 - **Change requests:** levels 0 to 2 write the delta and the code in the same commit, without "Approval: pending";
   level 3 goes back to the approver.
 - **Handover:** only when the conversation is compacted or at the end of the working day, not at each gate.
@@ -92,13 +95,14 @@ this skill where they differ; everything else applies as it is.
    `knowledge/discovery/` and `questions.md`, without asking for an OK).
    - **First, the environment verification** (below).
    - Then the **discovery**: the customer's sources (`docs/client/`), a snapshot of the org (`docs/baseline/`),
-     official documentation and internal Slack, read-only, with one `sdd-explorer` per front in parallel. It goes into
+     official documentation, internal Slack and the **standard fit-gap** (for each need, what the platform already
+     does, with its rung: M-13), read-only, with one `sdd-explorer` per front in parallel. It goes into
      `knowledge/discovery/`; open questions, into `questions.md`. If it reveals new areas, repeat the verification.
    - → **Plan gate:** the approver validates the discovery and the environment inventory (no gaps, or the gaps
      accepted as a decision). On approval, the tag `baseline-<date>` is set.
 2. **Design.**
-   - The **spec**: first the requirements with IDs and AC; then the design and the contracts (`create-spec`). With an
-     Agentforce agent, its Agent Spec (`agentforce-generate`).
+   - The **spec**: first the requirements with IDs and AC; then the design, the contracts and the Solution map
+     (`create-spec`). With an Agentforce agent, its Agent Spec (`agentforce-generate`).
    - The **decisions**, with "Verified with" (`create-decision`).
    - The **delivery plan**: steps, dependencies, waves and traceability AC → step → verification
      (`implementation-integration-plan`).
@@ -106,8 +110,9 @@ this skill where they differ; everything else applies as it is.
    - → **Design gate:** the approver approves the spec, the decisions and the plan. On approval, the tag
      `design-approved` is set.
 3. **Execution** (role *Implementer*): one step at a time, within its scope, draft-first.
-   - First the tests for its AC (at level 3 and in Apex and agent logic, in an earlier commit); then the
-     implementation and the step report, with the diff.
+   - At level 3, first the tests for its AC, in an earlier commit; elsewhere, the tests of the test policy
+     (`implementation-integration-plan`, reference `implementation.md`) with the implementation. Then the step report,
+     with the diff.
    - The independent review, on a specific commit.
    - → **Gate for each step:** the reviewer's verdict (`no_blocking_findings`) and the step report. With `strict`
      autonomy, also the approver's OK on the diff before deploying; with `critical`, it is not needed (see
@@ -115,6 +120,11 @@ this skill where they differ; everything else applies as it is.
 4. **Review** (role *Verifier*): serial integration in the org and the Definition of Done. Findings are reported.
    - → **Release gate:** the approver's explicit OK before `publish` or `activate`. On approval, the tag `release-N`
      is set.
+
+**Review rounds:** at most 2 per step (3 at level 3) and 2 for the spec and the plan. If the last round still has
+blocking findings, do not launch another one: escalate to the approver with a summary of what is open (finding,
+scenario, cost of the fix), in every profile and autonomy. The approver decides: one more round with the fix, the
+finding `deferred`, or the case retired.
 
 When something is ambiguous, or the scope grows, stop and ask. One change or task at a time; whatever comes up outside
 the scope is listed and asked about. Prefer minimal, reversible changes.
@@ -180,7 +190,8 @@ The plugin brings a subagent for each role, with its model and effort (section "
 ## Definition of Done
 
 - `sf agent validate` and `sf project deploy start --dry-run` without errors;
-- the relevant tests pass (`sf apex run test --code-coverage`, `sf agent test`);
+- the step's tests pass with `RunSpecifiedTests` and, once, at the release or before the demo, `RunLocalTests`;
+  `sf agent test` for the agent;
 - the preview with `--use-live-actions` confirms the behaviour, with the traces reviewed;
 - (agents) the security review has no BLOCK findings;
 - (UI) the UI AC have their `browser check` in Chromium (section "Browser");
@@ -190,15 +201,18 @@ The plugin brings a subagent for each role, with its model and effort (section "
 ## Escalation
 
 - **`strict`:** every gate waits for the approver's OK, including the gate of each Execution step.
-- **`critical`:** you escalate, and wait for an answer, only for (1) a substantial change to the user experience, (2)
-  a departure from the approved requirements or AC, including being unable to satisfy an AC, (3) a change of stack or
-  of platform functionality, a new product or licence, or an irreversible org setting, or (4) a blocker that cannot be
-  resolved. Everything else (deployments to the org, spikes, synthetic data, reversible assumptions, review fixes) is
-  decided and recorded in `status.md` or in a decision with author `agent`.
+- **`critical`:** you escalate, and wait for an answer, only for (1) a substantial change to the user experience, (2) a
+  departure from the approved requirements or AC, including being unable to satisfy an AC (retiring an AC that the
+  customer did not ask for and that is not P0 is level 1 and is not escalated), (3) a change of stack or of platform
+  functionality, a new product or licence, or an irreversible org setting, (4) a blocker that cannot be resolved, (5) a
+  new piece of code (Apex class, trigger, LWC, React micro-app) that is not in the spec's Solution map, or (6) a review
+  fix that adds a class or a component. While you wait, carry on with the steps that do not depend on it. Everything
+  else (deployments to the org, spikes, synthetic data, reversible assumptions, review fixes) is decided and recorded in
+  `status.md` or in a decision with author `agent`.
 - **`light`:** as `critical`, and deploying, `publish` and `activate` against the project's org are not escalated
   (light block).
-- **In all of them:** the Plan gate, the Design gate, the release, irreversible settings, every external message and org
-  isolation.
+- **In all of them:** the Plan gate, the Design gate, the release, irreversible settings, every external message, org
+  isolation and the review round cap (section "Cycle and gates").
 
 ## Profiles: full and light
 
@@ -212,9 +226,10 @@ decision 001; after that, with a new decision that supersedes 001 (M-11).
 | Full, critical only | `profile: full`, `autonomy: critical` | The whole method; between steps, only what is critical is escalated |
 | Light | `profile: light` (autonomy `critical`) | The same gates and the spec with AC; less ceremony around them, parallel subagents and an automatic deploy, publish and activate in the project's org (light block) |
 
-Recommend full with `strict` the first time with the method, and light for demos with little risk and a short
-deadline. Going from light to full loses nothing: the requirements, the AC and the traceability already exist; the
-pieces of full (waves, sizes, test-first, the full step reports) are added from that moment.
+Recommend light for demos and POCs with little risk (synthetic data, no integrations with the customer's real systems,
+no identity), also the first time with the method; full with `strict` when there is real risk or the approver wants to
+learn the method step by step. Going from light to full loses nothing: the requirements, the AC and the traceability
+already exist; the pieces of full (waves, sizes, test-first, the full step reports) are added from that moment.
 
 ## Parallel orchestration
 
@@ -223,6 +238,9 @@ In both profiles; the default way of executing the plan.
   thing are not launched at the same time. The shared files (profiles, permission sets, layouts, FlexiPages, the
   `.object` files of shared objects) belong to the orchestrator: authors request the change as a patch in their step
   report, and the orchestrator applies it when it closes each batch.
+- **Common utilities first:** if two or more steps need the same utility (a guard, idempotency, identity, a
+  selector), it is a common step that goes before them, planned and reserved by the orchestrator; the steps that use it
+  are launched after it is integrated, and they call it instead of copying it.
 - **Authors as subagents** (`sdd-author` or `sdd-author-logic`, which work in their own worktree; section "Models and
   effort"), with the common brief (`references/author-brief.md`) and the assignment. For the `.agent` file,
   `adlc-author` and `adlc-engineer`. Launch in one message every step that is ready and does not collide; the results
@@ -319,6 +337,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/check-environment.py --query-org
 python3 ${CLAUDE_SKILL_DIR}/scripts/check-traceability.py             # the whole project
 python3 ${CLAUDE_SKILL_DIR}/scripts/check-traceability.py --step W2.1 # the evidence of one step
 python3 ${CLAUDE_SKILL_DIR}/scripts/check-traceability.py --graph     # waves and critical path
+python3 ${CLAUDE_SKILL_DIR}/scripts/check-traceability.py --retire AC-ORD-01.2  # what to update to retire it
 ```
 
 It checks the spec, `traceability.md`, the steps, the step reports, the reviews, each step's `Skill` against the
@@ -339,8 +358,9 @@ equivalences line gives each pair.
 Every change enters the **"Change queue"** in `status.md` (`CH-NNN`, origin, what changes, level, escalation, session
 and branch, state). The orchestrator writes it; with no active orchestrator, the session that receives the change takes
 on the role from `references/orchestrator.md`. First triage question: **does the code break a current AC, or does the
-change alter what the spec promises?** When in doubt, the higher level. Escalation to the approver is separate from the
-level. A change that grows goes back to triage; one discovered while building is not a bug.
+change alter what the spec promises?** When in doubt: in full, the higher level; in light, the lower one, and say so in
+`status.md`. Escalation to the approver is separate from the level. A change that grows goes back to triage; one
+discovered while building is not a bug.
 
 **Short path, the most frequent:**
 - **0 · bug** (the code does not satisfy a current AC): a failing regression test, the fix, a review of the diff. The
@@ -349,13 +369,15 @@ level. A change that grows goes back to triage; one discovered while building is
 - **1 · tweak** (it changes neither the observable behaviour nor the contracts): the change and a review of the diff;
   an independent review only if the gate requires it. If it touches the spec (for example, resolving a `[PENDING]`
   without changing what the AC asks for), its row in the change log. The orchestrator can do it if it comes up while
-  integrating; several tweaks can go in one maintenance session, each with its own entry in the queue.
+  integrating; several tweaks can go in one maintenance session, each with its own entry in the queue. Retiring an AC
+  or a behaviour that the customer did not ask for (its requirement's `Source` is not a customer document) and that is
+  not P0 is also level 1: a `REMOVED` row approved by the orchestrator, the AC in the `Exclusions` of
+  `traceability.md` and the places that `check-traceability.py --retire <ID>` lists.
 
 **Full path:**
 - **2 · feature** (new or different behaviour within the current contracts): the delta is written into the spec right
-  away, with its row and "Approval: pending", and the code waits until what was written is approved: by the
-  orchestrator or, if it is escalated, by the approver. Then test-first in Apex and agent logic, and an independent
-  reviewer.
+  away, with its row and "Approval: pending", and the code waits until what was written is approved: by the orchestrator
+  or, if it is escalated, by the approver. Then the tests of the test policy, and an independent reviewer.
 - **3 · contract or risk** (a new or changed contract, identity and permissions, irreversible data or settings,
   integrations): the modified spec and its rows go through the Design gate again; test-first, a reviewer and a second
   security perspective.
@@ -364,9 +386,11 @@ level. A change that grows goes back to triage; one discovered while building is
 - **One change, one session,** started from the files: `CLAUDE.md` → handover → the queue entry → the spec for the
   scope. If it needs "what was discussed", the method has failed: write it down.
 - **The delta before the code** (or in the same commit). The change log records only spec changes; the queue, all of
-  them. A withdrawn AC leaves the requirements and moves to the `Exclusions` of `traceability.md`.
-- **Closing:** the row links the commit; affected decisions are superseded by new ones; the traceability check passes;
-  the queue marks the change integrated; gotchas are captured.
+  them. A withdrawn AC leaves the requirements and moves to the `Exclusions` of `traceability.md`;
+  `check-traceability.py --retire <ID>` lists, read-only, every place to update.
+- **Closing:** the row links the commit; affected decisions are superseded by new ones, with their
+  `## Artefacts to retire` done; the traceability check passes; the queue marks the change integrated; gotchas are
+  captured.
 - **The orchestrator is rotated** with a handover at every phase change (after each gate and each release) and when its
   conversation has been compacted.
 - **A baseline per release:** the tag `release-N` at each release; deltas are counted from the latest one (or from
@@ -383,7 +407,7 @@ level. A change that grows goes back to triage; one discovered while building is
 
 ## References
 
-- `references/rules.md`: the why of each rule (M-01 to M-12) and what was discarded.
+- `references/rules.md`: the why of each rule (M-01 to M-13) and what was discarded.
 - `references/browser.md`: the browser with Playwright, its setup, its limits and the Salesforce gotchas.
 - `references/orchestrator.md`: the template to start or resume the orchestrator.
 - `references/author-brief.md`: the common rules of an author (subagent or session) and its assignment.

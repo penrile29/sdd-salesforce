@@ -1,4 +1,4 @@
-# Why the method is the way it is: rules M-01 to M-12
+# Why the method is the way it is: rules M-01 to M-13
 
 What each rule says is in the `SKILL.md` of `sdd-method`; here, why it was chosen and what was discarded. M-10 also
 gives its detail here, because the core only summarizes it. A project adopts the rules with its seed decision 001
@@ -35,18 +35,25 @@ own OK.
 customers).
 
 ## M-05 · "Verified with"
+**The question:** what does the platform already do? "Verified with" records, for each technical choice, the standard,
+configuration or declarative option that was considered first and why it was or was not enough, not only that the
+custom option is viable.
 **Why:** the customer's design says what they want; what the platform can do is said by the skills, the official
-documentation, Slack and the org itself. A choice backed only by the customer's design may be impossible or fragile.
-Whatever is not documented becomes a validation in the org before building.
-**Discarded:** deciding from the customer's design alone (fast, but it leads to contracts the platform cannot meet).
+documentation, Slack and the org itself. A choice backed only by the customer's design may be impossible or fragile,
+and a custom piece that is viable but unnecessary is the most common over-engineering. Whatever is not documented
+becomes a validation in the org before building.
+**Discarded:** deciding from the customer's design alone (fast, but it leads to contracts the platform cannot meet);
+checking only that the custom option is viable (until 0.6: nobody asked whether it was needed).
 
 ## M-06 · Requirements and AC first, with levels of ceremony
 **Why:** if the agents build against a design without verifiable criteria, nobody can check that the result complies.
 The rules: A, requirements with AC before the design; B, the what separated from the how; C, traceability checked by
-a script; D, test-first limited to level 3 and to Apex and agent logic; E, levels of ceremony 0-3, because the usual
-criticism of SDD is that it applies the same ceremony to everything.
+a script; D, test-first limited to level 3, and an Apex test only where it protects something (data exposure, business
+calculations, integration parsing, irreversible data changes); E, levels of ceremony 0-3, because the usual criticism
+of SDD is that it applies the same ceremony to everything.
 **Discarded:** a free-form spec (without IDs and AC, traceability cannot be checked); test-first everywhere (in Screen
-Flows, OmniScripts and sites there are no automated tests to write beforehand).
+Flows, OmniScripts and sites there are no automated tests to write beforehand); a test per AC in Apex (0.6: it pushed
+the logic into Apex and test hooks into production code).
 
 ## M-07 · Escalation according to autonomy
 **Why:** asking for an OK on every detail slows the work down; not asking for it on what changes the product takes
@@ -79,9 +86,9 @@ per change with a proposal and deltas (more ceremony: left for a later version).
   brief to an author or reviewer subagent states that language.
 - Structural tokens stay exactly as in the project's templates, in the project's vocabulary (`method.vocabulary`),
   whatever the language: the headings, field names and frontmatter keys of the templates, above all those the checks
-  read (`## Change log`, `Depends on`, `Satisfies`, `Test first`, `## Verification cases`, the verification labels
-  and the evidence states), IDs (`R-…`, `AC-…`, `W1.2`, `CH-NNN`, `P-NN`, `Q-NN`), git tags and file names. Translate
-  the prose, never those tokens.
+  read (`## Change log` and the type of its rows, `ADDED`, `MODIFIED` or `REMOVED`, `## Solution map`, `Depends on`,
+  `Satisfies`, `Test first`, `## Verification cases`, the verification labels and the evidence states), IDs (`R-…`,
+  `AC-…`, `W1.2`, `CH-NNN`, `P-NN`, `Q-NN`), git tags and file names. Translate the prose, never those tokens.
 - In a project bootstrapped with 0.2 or 0.3 (vocabulary `es`), its templates are the Spanish ones it was created with:
   copy the headings and fields from the project's own documents, never from the plugin's templates, which are English.
   The hook's equivalences line gives each English token with its Spanish name in that project.
@@ -128,3 +135,17 @@ catalog.
 **Discarded:** an MCP inside the plugin (it would start in every session, also outside sdd projects, with a shared
 profile); the Browser pane and Claude in Chrome (disabled); screenshots by hand from the user (slow, and the evidence
 is not reproducible).
+
+## M-13 · Standard first
+**The rule:** each piece of the solution climbs a ladder and stops at the first rung that satisfies its AC:
+1 · standard (out-of-the-box functionality); 2 · configuration (Setup, validation rules, sharing, Dynamic Forms, the
+agent's standard actions); 3 · declarative (Flow, OmniStudio with a licence, logic in Agent Script); 4 · code (Apex,
+LWC, React). Rungs 1 and 2 cost nothing in the method; rung 3, one line with the reason in the spec's "Solution map";
+rung 4, a decision that says why rungs 1 to 3 do not serve, with its "Verified with". Custom work that the customer
+imposes is recorded citing their document. When removing and adding fix something equally, remove.
+**Why:** the method had many paths to add and none to remove, and nothing in it valued simplicity: in the project it
+came from, most AC ended up as Apex with its test, and superseded code stayed in the repository "just in case". Every
+piece of code has to be reviewed, tested, deployed and explained in the demo; a standard feature is already tested and
+documented.
+**Discarded:** forbidding code (demos and POCs need it where the platform does not reach); a fixed quota of code per
+project (an arbitrary number); leaving it to the reviewer (until 0.7 the review could only add).

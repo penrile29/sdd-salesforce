@@ -24,10 +24,11 @@ not in anyone's head.
 
 **Four principles:**
 1. **The spec is the contract:** requirements with verifiable acceptance criteria (AC), before designing or building.
-2. **Every AC has its test,** and a script checks the traceability instead of an eyeball review.
+2. **Every AC has its verification** (an Apex test only where it protects something), and a script checks the
+   traceability instead of an eyeball review.
 3. **Whoever reviews is not whoever writes:** a separate context and a verdict on a specific commit.
-4. **The why lives in the repo:** decisions verified against skills and official documentation, and the status in
-   files.
+4. **The why lives in the repo:** decisions verified against skills and official documentation, standard first (rule
+   M-13), and the status in files.
 
 ---
 
@@ -138,15 +139,16 @@ flowchart LR
 | **A · Requirements and AC first** | `R-<AREA>-NN`, with source, priority and at least one `AC-<AREA>-NN.M`: "Given…, when…, then… (where it is checked)". The AC cover errors, rejections and denied permissions. No contract moves to `Ready` without AC |
 | **B · The what separated from the how** | The spec has two parts, requirements and design. The order goes in the plan and the progress in the status: the spec has no checkboxes |
 | **C · Checkable traceability** | Every AC names its verification, and `check-traceability.py` checks that there are no gaps |
-| **D · Test first, within limits** | At level 3 and in Apex and agent logic, the test goes in a commit **before** the implementation |
-| **E · Levels of ceremony** | 0 · bug (regression test; the spec does not change); 1 · tweak (the step carries its AC); 2 · feature (spec, test first, one reviewer); 3 · contract or risk (full spec, design and plan, a second security perspective). When in doubt, the higher one |
+| **D · Test first, within limits** | At level 3, the test goes in a commit **before** the implementation; elsewhere, an Apex test only where it protects something (data exposure, business calculations, integration parsing, irreversible data changes) |
+| **E · Levels of ceremony** | 0 · bug (regression test; the spec does not change); 1 · tweak (the step carries its AC); 2 · feature (spec, the tests of the test policy, one reviewer); 3 · contract or risk (full spec, design and plan, test first, a second security perspective). When in doubt, the higher one in full and the lower one in light |
 
 ### 3.3 Anatomy of the spec
 
 - **Part 1 · Requirements:** Why, What, exclusions, actors and the catalogue of requirements by area. Open items go
   inline: `[PENDING: Q-NN]`.
-- **Part 2 · Design:** preconditions, architecture and source of truth, and the **contracts** that unblock parallel
-  work (data model, states and transitions, integrations, identity and access). Then the applicable aspects and the
+- **Part 2 · Design:** preconditions, architecture and source of truth, and the **contracts** that unblock parallel work
+  (data model, states and transitions, integrations, identity and access). Then the Solution map (the rung of each
+  piece: standard, configuration, declarative or code; rule M-13), an optional Budget, the applicable aspects and the
   test strategy.
 - **A separate Agent Spec,** with the ADLC template (`agentforce-generate`) and functional and security tests with
   `sf agent test`.
@@ -180,18 +182,20 @@ flowchart LR
 - **`author`:** whoever decided (a name, `agent` or `Name + agent`). The agent's decisions stay in plain sight.
 - **They are never rewritten:** a new one supersedes the earlier one and the two are linked. `Proposed` ones wait for
   an OK.
-- **"Verified with" (rule M-05):** every technical decision and every AC is checked against the area's Salesforce
-  skills and the official documentation (`platform-docs-get`), not only against the customer's design. If something
-  is not documented, it becomes a validation in the org before building.
+- **"Verified with" (rule M-05):** every technical decision and every AC is checked against the area's Salesforce skills
+  and the official documentation (`platform-docs-get`), starting from what the platform already does, not only against
+  the customer's design. If something is not documented, it becomes a validation in the org before building.
 
 ### 3.6 How each kind of piece is verified
 
 | Piece | Verification |
 |---|---|
-| Apex (services, triggers, sharing) | Apex tests with `--code-coverage`, including allowed/denied tests with `runAs` |
+| Standard functionality and configuration | `native (Verified with <doc>)`: no test of its own |
+| Apex that exposes data, calculates business rules, parses an integration or changes data irreversibly | Apex tests with `--code-coverage`, including allowed/denied tests with `runAs` |
+| Other Apex | The coverage the deployment needs (75 % per class); its AC is verified where it is observed |
 | Agent (Agent Script) | `sf agent validate`, `sf agent test` cases (functional and security) and a preview with live actions |
-| Autolaunched and record-triggered Flows | Flow tests (Test Mode) or an Apex test that fires the flow |
-| Screen Flows and OmniScripts | Apex for their logic, the test case written first and a demo step |
+| Autolaunched and record-triggered Flows | Flow tests (Test Mode) or a demo step |
+| Screen Flows and OmniScripts | A demo step or a browser check; at level 3, the test case written first |
 | LWC | Jest |
 | Metadata (objects, fields, CMDT) | `deploy --dry-run` and a describe or a checking SOQL query |
 | Whatever the documentation does not guarantee | A spike in the org, as a prior validation |
@@ -214,10 +218,10 @@ flowchart LR
 each one (rule M-09).
 
 - **Queue:** every change, wherever it comes from, enters the "Change queue" in `status.md` with its `CH-NNN`.
-- **Triage:** does the code break an AC, or does the change alter what the spec promises? **0 · bug** (regression
-  test; the spec does not change), **1 · tweak**, **2 · feature** (the delta is approved before the code: by the
-  orchestrator or, if escalated, by the approver), **3 · contract or risk** (it goes through the Design gate again).
-  When in doubt, the higher level; escalation to the approver is a separate matter.
+- **Triage:** does the code break an AC, or does the change alter what the spec promises? **0 · bug** (regression test;
+  the spec does not change), **1 · tweak**, **2 · feature** (the delta is approved before the code: by the orchestrator
+  or, if escalated, by the approver), **3 · contract or risk** (it goes through the Design gate again). When in doubt,
+  the higher level in full and the lower one in light; escalation to the approver is a separate matter.
 - **One change, one session:** it starts from the files, not from the orchestrator's conversation. The orchestrator
   integrates, does not review its own changes, and is rotated with a handover at every phase change or when its
   conversation has been compacted.
@@ -316,7 +320,11 @@ sequenceDiagram
 - The reviewer pins the candidate (commit + uncommitted changes), reads the spec, the decisions and the gotchas,
   investigates beyond the diff and records findings with ID, severity and evidence. Verdict: `changes_required`,
   `no_blocking_findings` or `incomplete`.
-- An answer from the author does not close a finding: the reviewer closes it after verifying it.
+- An answer from the author does not close a finding: the reviewer closes it after verifying it. A finding needs a
+  scenario reachable in the project's context and why the platform does not already cover it; only a broken AC, data
+  exposed or an action allowed beyond the user's permissions, or a broken deployment or demo block. It can also be
+  closed because the platform covers it (`closed_platform_covers`) or because the case is retired (`closed_retired`). At
+  most two rounds (three at level 3); then the approver decides.
 - The spec and the plan are reviewed too, before the Design gate, by several reviewers with different focuses
   (requirements, design, security and permissions, plan; `adlc-qa` for the Agent Spec).
 - **Declared limitation:** the context is separate, but the model family is the same (the reviewer is always Opus;

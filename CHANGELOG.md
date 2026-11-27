@@ -4,6 +4,42 @@ Each project records in its decision 001 and in `sdd.config.json` the version of
 plugin is a different one, the start hook and `check-environment.py` warn about it: check here what changed and, if it
 affects the project, record it with a decision.
 
+## 0.7.0 · 2026-11-27 (release)
+
+**Counterweights for simplicity.** In a real project, 0.6 made everything end up as code: the method had many paths to
+add and none to remove, and nothing in it valued simplicity. 0.7 adds the counterweights.
+
+- **Standard first (rule M-13).** Each piece climbs a ladder and stops at the first rung that satisfies its AC: standard
+  → configuration → declarative → code. The discovery gains a standard fit-gap front and the spec a "Solution map" in
+  Part 2 (requirement → rung → piece); code needs a decision that says why the first three rungs do not serve. Rule M-05
+  now asks what the platform already does. `check-traceability.py` warns about Apex classes, triggers and LWC that are
+  not in the Solution map, if some spec has one (pieces between backticks, by their file name; `*` groups them); in
+  `critical` and light, a new piece of code outside it, or a review fix that adds a class or a component, is escalated.
+- **Review with counterweights.** A finding needs a scenario reachable in the project's context and why the platform
+  does not already cover it; without them it is an observation. Only a broken AC, data exposed or an action allowed
+  beyond the user's permissions, or a broken deployment or demo block. New states `closed_platform_covers` and
+  `closed_retired`: removing what no AC asks for is a valid fix, and when removing and adding fix it equally, it is
+  removed. A new perspective, "Simplicity and standard". At most 2 review rounds per step (3 at level 3) and 2 for the
+  spec and the plan; then the approver decides. The security reviewer looks at the real exposure, not layer by layer.
+- **A path to remove.** Superseding a decision lists its `## Artefacts to retire`. Retiring an AC that the customer did
+  not ask for, if it is not P0, is level 1. `check-traceability.py --retire <ID>` lists, read-only, every place to
+  update, and evidence that cites a retired AC is no longer an error (nothing in `reviews/`, a warning elsewhere). In
+  light, when in doubt, the lower level.
+- **Apex tests where they protect something.** An Apex test for what exposes data (allowed/denied with `runAs`),
+  business calculations, integration parsing and irreversible data changes; for the rest, the coverage the deployment
+  needs. A new verification label for standard functionality, `native (Verified with <doc>)`
+  (`nativo (Verificado con <doc>)` in the `es` vocabulary). No more "at least one method per AC"; test-first only at
+  level 3; no test hooks in production code (`Test.isRunningTest()`); `RunSpecifiedTests` at each step and
+  `RunLocalTests` once, at the release or before the demo.
+- **Budget and common utilities.** An optional `## Budget` in the spec (for example, agent actions per turn), which the
+  reviewer respects. A utility that two parallel steps need goes first, as a common step.
+- **Bootstrap.** Light is recommended for demos and POCs with little risk.
+
+**For projects on 0.6:** nothing breaks. The new checks are warnings, the rule for retired AC removes an error, and a
+project where no spec has a Solution map gets no new warning; when one does, list the existing code in it or group it
+by prefix (`Order*`), never with `*` alone. To adopt the new rules in a project, record it with a decision that
+supersedes 001.
+
 ## 0.6.1 · 2026-11-26 (release)
 
 **The `sf` guard no longer reads heredoc text as commands.** Before, writing `status.md` or notes with `cat > file

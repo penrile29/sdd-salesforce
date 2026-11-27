@@ -51,8 +51,9 @@ its threads.
    favourable verdict does not mean integrated, deployed or accepted.
 
 If material context is missing, infrastructure fails or a disagreement repeats without new evidence, keep what has
-been demonstrated and point out the pending verification or decision. A time limit does not approve the change.
-Continue with independent areas if they are authorized.
+been demonstrated and point out the pending verification or decision. A time limit does not approve the change. In
+an sdd project, the method's round cap applies (`sdd-method` skill): in the last round, end the report with a summary
+of the open findings for the approver, who decides. Continue with independent areas if they are authorized.
 
 ## Closing and learning
 

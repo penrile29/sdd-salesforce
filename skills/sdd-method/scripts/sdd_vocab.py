@@ -39,7 +39,7 @@ KEYS = {
     "estados_evidencia": "evidence_states", "seccion": "section", "columna_estado": "state_column",
     "integrado": "integrated", "no_integrado": "not_integrated",
     "tamanos": "sizes", "regla_tamano": "size_rule", "por_ca": "per_ac", "registro": "change_log",
-    "etiquetas": "tags",
+    "etiquetas": "tags", "mapa_solucion": "solution_map", "codigo": "code",
 }
 
 # Maps whose keys are names chosen by the project (types, sizes), not configuration keys: they are not translated.
@@ -203,6 +203,7 @@ LEGACY_NAMES = [("sdd-metodo", "sdd-method"), ("sdd-ayuda", "sdd-help"), ("check
 # Terms of the method core and of the plugin's (English) templates that have another name in a 0.2/0.3 project, besides
 # those of the document vocabularies (legacy_terms() adds them).
 _LEGACY_EXTRA = [("Change queue", "Cola de cambios"), ("## Verified with", "## Verificado con"),
+                 ("## Artefacts to retire", "## Artefactos a retirar"), ("## Budget", "## Presupuesto"),
                  ("[PENDING: Q-NN]", "[PENDIENTE: Q-NN]"), ("docs/client/", "docs/cliente/"),
                  ("environment-<date>.md", "entorno-<fecha>.md"),
                  ("docs/baseline/environment.json", "docs/baseline/entorno.json"), ("method.autonomy", "metodo.autonomia"),
@@ -222,7 +223,8 @@ def _pairs(en, es):
 
 def _label(pattern):
     """A verification label as a person writes it («report of W0.n (Vn)»), from its pattern."""
-    return pattern.replace("(W0\\.\\d+)", "W0.n").replace("\\(V\\d+\\)", "(Vn)").replace("\\.", ".")
+    return (pattern.replace("(W0\\.\\d+)", "W0.n").replace("\\(V\\d+\\)", "(Vn)").replace("\\.", ".")
+            .replace("[^;()]+", "<doc>").replace("\\(", "(").replace("\\)", ")"))
 
 
 def legacy_terms():
@@ -279,6 +281,11 @@ def inventory(data):
 
 # --- Document vocabulary of check-traceability --------------------------------------------------------------------
 
+# The code that the «Solution map» of a spec must name (M-13): Apex classes and triggers, and LWC bundles.
+_CODE = ["force-app/**/classes/**/*.cls", "force-app-*/**/classes/**/*.cls", "force-app/**/triggers/**/*.trigger",
+         "force-app-*/**/triggers/**/*.trigger", "force-app/**/lwc/*/*.js-meta.xml",
+         "force-app-*/**/lwc/*/*.js-meta.xml"]
+
 _TYPES_COMMON = {
     "apex": {"mode": "classes", "sources": ["force-app/**/*Test.cls", "force-app-*/**/*Test.cls"],
              "field": "test_first", "names": "`([A-Z][A-Za-z0-9_]*Test)`", "with": "Apex"},
@@ -316,6 +323,7 @@ TRACEABILITY = {
             "demo_walkthrough": "docs/delivery-plan/recorrido-demo.md",
             "reviews": "reviews",
             "exclude": ["node_modules"],
+            "code": _CODE,
         },
         "ids": {
             "requirement": "R-[A-Z]+-\\d+",
@@ -328,7 +336,7 @@ TRACEABILITY = {
         "fields": {"depends": "Depende de", "satisfies": "Cumple", "test_first": "Prueba primero",
                    "parallel": "Paralelo con", "size": "Tamaño", "skill": "Skill"},
         "sections": {"exclusions": "Exclusiones", "steps_without_ac": "Pasos sin CA",
-                     "report_cases": "Casos de verificación", "scopes": "Ámbitos"},
+                     "report_cases": "Casos de verificación", "scopes": "Ámbitos", "solution_map": "Mapa de solución"},
         "markers": {"to_close": "para cerrar", "except": "salvo",
                     "satisfies_end": ["**Fuente:**", "valida el diseño de"]},
         "verifications": [
@@ -344,6 +352,7 @@ TRACEABILITY = {
             {"label": "prueba con dos usuarios", "type": "ficha"},
             {"label": "`sf agent validate`", "type": "ficha"},
             {"label": "comprobación en navegador", "type": "ficha"},
+            {"label": "nativo \\(Verificado con [^;()]+\\)", "type": "ficha"},
             {"label": "paso de demo", "type": "demo"},
             {"label": "ficha de (W0\\.\\d+) \\(V\\d+\\)", "type": "previa"},
             {"label": "revisión de código", "type": "review"},
@@ -363,7 +372,8 @@ TRACEABILITY = {
         },
         "sizes": {"S": 1, "M": 2, "L": 3},
         "size_rule": {"per_ac": {"M": 4, "L": 11}, "external_dependency": "L"},
-        "change_log": {"section": "Registro de cambios", "tags": ["release-*", "diseno-aprobado"]},
+        "change_log": {"section": "Registro de cambios", "tags": ["release-*", "diseno-aprobado"],
+                       "removed": "RETIRADO"},
     },
     "en": {
         "paths": {
@@ -377,6 +387,7 @@ TRACEABILITY = {
             "demo_walkthrough": "docs/delivery-plan/demo-walkthrough.md",
             "reviews": "reviews",
             "exclude": ["node_modules"],
+            "code": _CODE,
         },
         "ids": {
             "requirement": "R-[A-Z]+-\\d+",
@@ -389,7 +400,7 @@ TRACEABILITY = {
         "fields": {"depends": "Depends on", "satisfies": "Satisfies", "test_first": "Test first",
                    "parallel": "Parallel with", "size": "Size", "skill": "Skill"},
         "sections": {"exclusions": "Exclusions", "steps_without_ac": "Steps without AC",
-                     "report_cases": "Verification cases", "scopes": "Scopes"},
+                     "report_cases": "Verification cases", "scopes": "Scopes", "solution_map": "Solution map"},
         "markers": {"to_close": "to close", "except": "except",
                     "satisfies_end": ["**Source:**", "validates the design of"]},
         "verifications": [
@@ -405,6 +416,7 @@ TRACEABILITY = {
             {"label": "two-user test", "type": "report"},
             {"label": "`sf agent validate`", "type": "report"},
             {"label": "browser check", "type": "report"},
+            {"label": "native \\(Verified with [^;()]+\\)", "type": "report"},
             {"label": "demo step", "type": "demo"},
             {"label": "report of (W0\\.\\d+) \\(V\\d+\\)", "type": "prior"},
             {"label": "code review", "type": "review"},
@@ -425,7 +437,7 @@ TRACEABILITY = {
         },
         "sizes": {"S": 1, "M": 2, "L": 3},
         "size_rule": {"per_ac": {"M": 4, "L": 11}, "external_dependency": "L"},
-        "change_log": {"section": "Change log", "tags": ["release-*", "design-approved"]},
+        "change_log": {"section": "Change log", "tags": ["release-*", "design-approved"], "removed": "REMOVED"},
     },
 }
 

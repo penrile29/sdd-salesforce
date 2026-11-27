@@ -4,16 +4,17 @@
 teaches Claude to work with this method:
 
 1. Requirements with acceptance criteria before designing.
-2. Decisions verified with the Salesforce skills and the official documentation.
+2. Standard first: what the platform already does, verified with the Salesforce skills and the official
+   documentation, before any code.
 3. A delivery plan with AC → step → test traceability, checked by a script.
-4. Independent review with a separate context.
+4. Independent review with a separate context, a burden of proof and at most two rounds.
 5. Human gates at the points that change the product.
 
 Two profiles: **full**, the whole method, and **light**, the same gates and the same spec with AC with less ceremony
 around them, for demos. UI tests use Playwright's own Chromium, per project. Each role (explorer, author, reviewer,
 security reviewer, browser, checks) is a subagent of the plugin with its recommended model and effort.
 
-Author: **Pedro Fernández Enrile, Principal SE**. Version 0.6.1 (changes in [CHANGELOG.md](CHANGELOG.md)).
+Author: **Pedro Fernández Enrile, Principal SE**. Version 0.7.0 (changes in [CHANGELOG.md](CHANGELOG.md)).
 
 The methodology, explained for the team, is in [GUIDE.md](GUIDE.md).
 [MAP.html](https://penrile29.github.io/sdd-salesforce/MAP.html) is an interactive map of the files that the method
@@ -140,7 +141,7 @@ tells you where the project stands and ends each step with the question that unb
 4. Say "start". Claude follows the cycle and stops at each gate to wait for your OK:
    - **Plan:** environment verification and discovery → Plan gate;
    - **Design:** spec with requirements and AC, decisions and delivery plan, with independent review → Design gate;
-   - **Execute:** one step at a time, tests first and with independent review;
+   - **Execute:** one step at a time, with the tests of the test policy (first, at level 3) and independent review;
    - **Review:** integration in the org and Definition of Done → release gate, with the `release-N` tag.
 5. To resume, in any session, ask "where are we?". To approve a gate, "I approve".
 6. After the Design gate, describe the change as you would to a person ("there is a bug in…", "change
@@ -183,7 +184,8 @@ The bootstrap asks one question with three options:
   requirements, stack changes and blockers are escalated.
 - **Light:** the same three gates and the spec with requirements and AC, with a flat delivery plan, no test-first, no
   review of the spec and the plan before the Design gate, and deploy, publish and activate in the project's org without
-  asking. The release gate becomes "demo accepted". Good for demos with little risk and a short deadline.
+  asking. The release gate becomes "demo accepted". Recommended for demos and POCs with little risk (synthetic data, no
+  integrations with the customer's real systems, no identity).
 
 In all of them, the Plan gate, the Design gate, the release, every irreversible org setting and every external message
 need the approver's OK.

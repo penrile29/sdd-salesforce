@@ -20,6 +20,9 @@ integration.md, the «Steps» table of status.md, the evidence sources and the e
   design-approved) has a row naming it in the «Change log» of its spec; a change in whitespace or in the «Status» of
   the requirement does not count. Without git or without tags, nothing is compared;
 - evidence that cites unknown AC, and step reports or named tests that cite an AC their step does not have (warning);
+  an AC that is in «Exclusions» (retired) is a warning instead, and nothing in a review report, which is history;
+- code (Apex classes without @isTest, triggers, LWC) that is not in the «Solution map» of any spec, if some spec has
+  that section (warning, rule M-13);
 - rows in the initial state («planned») whose steps (not counting the demo closing step) are integrated or closed in
   the «Steps» table of status.md and whose evidence is already cited in the file of its type (warning: they still
   have to move to «exists» or «passes»).
@@ -29,6 +32,11 @@ the type the verification asks for (Apex test in the classes of its «Test first
 review in its reviews/… folder). For the demo closing step (if the configuration defines one), each AC with a «demo
 step» cited in the demo walkthrough. With --no-review, missing reviews are warnings (the author's step report, before
 the review).
+
+With --retire AC-XXX-NN.N (repeatable; a requirement means all its AC) it changes nothing and runs no other check: it
+lists, with file:line, every place to update to retire the AC (its line in Part 1, the row of the «Change log», the
+row of traceability.md, the steps and the evidence) and counts the review reports that cite it (history). It exits
+with 1 if the ID is cited nowhere.
 
 With --graph it prints the total size per wave and per scope, the critical path (with ties) and the size rule (AC per
 step and external dependency); it exits with 1 if a size breaks the rule. If there is a cycle, it does not compute the
@@ -50,7 +58,7 @@ replaces the default one and an evidence type set to null is removed. The enviro
 «environment.inventory».
 
 Usage, from the project root: python3 scripts/check-traceability.py [--project PATH] [--config PATH]
-  [--step W2.1 ...] [--no-review] [--graph] [--self-test]
+  [--step W2.1 ...] [--no-review] [--graph] [--retire AC-XXX-NN.N ...] [--self-test]
 Exits with 0 if there are no errors, with 1 if there are and with 2 if the configuration is not valid. Python 3.9,
 standard library only.
 """
@@ -141,7 +149,8 @@ class Config:
         r = tz["paths"]
         self.specs = as_list(r.get("specs"))
         self.steps = as_list(r.get("steps"))
-        for key, pats in (("paths.specs", self.specs), ("paths.steps", self.steps)):
+        for key, pats in (("paths.specs", self.specs), ("paths.steps", self.steps),
+                          ("paths.code", as_list(r.get("code")))):
             for p in pats:
                 if pathlib.PurePath(p).is_absolute():
                     raise ConfigError("traceability.%s: globs are relative to the project («%s»)" % (key, p))
@@ -153,6 +162,7 @@ class Config:
         self.walkthrough = self.path(r.get("demo_walkthrough"))
         self.reviews = self.path(r.get("reviews"))
         self.exclude = set(as_list(r.get("exclude")))
+        self.code = as_list(r.get("code"))
         self.inventory = self.path((environment or {}).get("inventory", V.INVENTORY_PATH[vocab]))
 
         ids = tz["ids"]
@@ -209,6 +219,7 @@ class Config:
         self.sec_no_ac = sec["steps_without_ac"]
         self.sec_scopes = sec["scopes"]
         self.sec_cases = sec["report_cases"]
+        self.sec_map = sec["solution_map"]
         self.report_section = rx("sections.report_cases", r"^##\s+%s\s*$" % re.escape(self.sec_cases), re.I)
 
         mk = tz["markers"]
@@ -289,6 +300,7 @@ class Config:
         log = tz["change_log"]
         self.change_log_section = log.get("section") or V.TRACEABILITY[vocab]["change_log"]["section"]
         self.tags = as_list(log.get("tags"))
+        self.removed = log.get("removed") or V.TRACEABILITY[vocab]["change_log"]["removed"]
 
     def path(self, p):
         return (self.root / p) if p else None
@@ -527,15 +539,15 @@ def part1_ids(text):
     return out
 
 
-def change_log_rows(text):
-    """IDs named by the rows of the «Change log» section of a spec."""
+def change_log_rows(text, kind=None):
+    """IDs named by the rows of the «Change log» section of a spec (with kind, only by the rows that contain it)."""
     m = re.search(r"^##\s+%s\s*$" % re.escape(K.change_log_section), text, flags=re.M)
     if not m:
         return set()
     section = re.split(r"^#{1,2}\s", text[m.end():], maxsplit=1, flags=re.M)[0]
     ids = set()
     for line in section.splitlines():
-        if line.startswith("|") and not re.match(r"^\|[\s|:-]+\|?\s*$", line):
+        if line.startswith("|") and not re.match(r"^\|[\s|:-]+\|?\s*$", line) and (kind is None or kind in line):
             clean = line.replace("`", "")
             ids.update(K.R.findall(clean))
             ids.update(expand_acs(clean))
@@ -1083,7 +1095,8 @@ def self_test():
     failed = total = 0
     for vocab in V.VOCABULARIES[::-1]:
         K = Config(V.traceability_defaults(vocab), {}, pathlib.Path.cwd(), vocab)
-        cases = _cases(_translator(vocab)) + _self_test_change_log(_translator(vocab)) + _self_test_config(vocab)
+        cases = (_cases(_translator(vocab)) + _self_test_change_log(_translator(vocab)) + _self_test_config(vocab)
+                 + _self_test_retire(_translator(vocab)))
         for name, got, want in cases:
             ok = got == want
             failed += 0 if ok else 1
@@ -1316,6 +1329,183 @@ def _self_test_config(vocab):
     return cases
 
 
+def _self_test_retire(t):
+    """AC-RET-01.1 to 01.3, AC-TST-01.1 and AC-ESC-01.1 on a temporary project."""
+    global K
+    old, cases = K, []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        K = Config(V.traceability_defaults(old.vocab), {}, root, old.vocab)
+        a1, a2, verif = t("CA-PED-01.1"), t("CA-PED-01.2"), V.TRACEABILITY[old.vocab]["verifications"]
+        native = next(v for v in verif if v["label"].startswith("nati"))
+        label = native["label"].replace("[^;()]+", "Help: Case Assignment Rules")
+        label = label.replace("\\(", "(").replace("\\)", ")")
+        part1 = ("### R-PED-01 — Orders\n- %s: P1\n- %s — Given a, when b, then c.\n- %s — Given d, when e, then f.\n"
+                 % (K.g["priority_field"], a1, a2))
+        part2 = ("%s\n## %s\n| R | Rung | Piece | Why |\n|---|---|---|---|\n"
+                 "| R-PED-01 | 4 | `Orders.cls`, `order*` | 002 |\n## %s\n| Date | Type | IDs |\n|---|---|---|\n"
+                 % (K.req_end, K.sec_map, K.change_log_section))
+        trace = ("## P1\n| R | AC | S | Step | Verification | State |\n|---|---|---|---|---|---|\n"
+                 "| R-PED-01 | %s | s | W1.1 | %s | %s |\n| R-PED-01 | %s | s | W1.1 | %s | %s |\n"
+                 "## %s\n| E | R | W |\n"
+                 % (a1, label, K.states[0], a2, verif[0]["label"], K.states[0], K.sec_excl))
+        files = {"knowledge/specs/2026-11-26-001_x.md": part1 + part2, "docs/delivery-plan/traceability.md": trace,
+                 "docs/delivery-plan/implementation/W1.md": "### W1.1 — Orders\n- **%s:** R-PED-01 (%s %s 01.2)\n"
+                 % (K.field["satisfies"], a1, K.g["to"]),
+                 "force-app/main/default/classes/OrdersTest.cls": "@isTest\nclass OrdersTest { // %s\n}\n" % a2,
+                 "force-app/main/default/classes/Orders.cls": "class Orders {}\n",
+                 "force-app/main/default/classes/Helper.cls": "class Helper {}\n",
+                 "force-app/main/default/classes/svc/Nested.cls": "class Nested {}\n",
+                 "force-app/main/default/classes/Guest.cls": "// not @isTest\nwithout sharing class Guest {}\n",
+                 "force-app/main/default/lwc/orderList/orderList.js-meta.xml": "<x/>\n",
+                 rel(K.reports / "W1.1.md"): "# W1.1\n## %s\n- %s: case\n" % (K.sec_cases, a2),
+                 rel(K.reviews / "2026-11-20-W1.1" / "round-01.md"): "F-001: %s\n" % a2}
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        snap = lambda: sorted((str(f), f.read_bytes()) for f in root.rglob("*") if f.is_file())
+        before = snap()
+        places, history = retire_places([a2])
+        cases.append(("R01 --retire: spec, change log, traceability, step range, test and step report; review as "
+                      "history; nothing written",
+                      (sorted(pathlib.PurePath(w.split(":")[0]).name for _, w, _ in places), history,
+                                          snap() == before),
+                      (sorted(["2026-11-26-001_x.md", "2026-11-26-001_x.md", "traceability.md", "W1.md",
+                               "OrdersTest.cls", "W1.1.md"]), 1, True)))
+        cases.append(("R02 --retire of a requirement covers all its AC; an unknown ID is cited nowhere",
+                      (sorted(set(c for c, _, _ in retire_places(["R-PED-01"])[0])), retire_places([t("CA-PED-09.9")])),
+                      (sorted([a1, a2, "R-PED-01"]), ([], 0))))
+        spec = root / "knowledge/specs/2026-11-26-001_x.md"
+        spec.write_text(spec.read_text(encoding="utf-8") + "| x | ADDED | %s |\n" % a2, encoding="utf-8")
+        cases.append(("R06 --retire asks for the removal row even if the AC has another row in the log",
+                      [w for _, w, todo in retire_places([a2])[0] if todo.startswith("add its")],
+                      ["knowledge/specs/2026-11-26-001_x.md:«%s»" % K.change_log_section]))
+        warns = []
+        solution_map_warnings(warns)
+        cases.append(("R03 code outside the Solution map: a warning (not for @isTest or a «*» piece)",
+                      [w.split()[2] for w in warns], ["Guest", "Helper", "Nested"]))
+        cases.append(("R04 the native label is in the vocabulary, with and without its step",
+                      (classify(label)[0], parse_verif(a1, label + " (W1.2)", ["W1.2"], [])[0][2]),
+                      (native["type"], ["W1.2"])))
+        spec.write_text(part1.replace("- %s — Given d, when e, then f.\n" % a2, "")
+                        + part2.split("## %s" % K.sec_map)[0]
+                        + "## %s\n| x | REMOVED | %s |\n" % (K.change_log_section, a2), encoding="utf-8")
+        (root / "docs/delivery-plan/traceability.md").write_text(
+            trace.split("| R-PED-01 | %s" % a2)[0] + "## %s\n| %s | r | Ana |\n" % (K.sec_excl, a2), encoding="utf-8")
+        (root / "force-app/main/default/classes/OrdersTest.cls").write_text(
+            "@isTest\nclass OrdersTest { // %s %s\n}\n" % (a2, t("CA-PED-09.9")), encoding="utf-8")
+        index, cites = evidence_index(), {}
+        for group, paths in index.items():
+            cites.update(files_cites(paths, only_section=(group == "step_reports")))
+        reqs, acs = read_spec([], [])
+        excluded = read_traceability(acs, read_steps([])[0], [])[3]
+        errs, warns = [], []
+        evidence_unknown(cites, acs, excluded, set(index["reviews"]), errs, warns)
+        warns2 = []
+        solution_map_warnings(warns2)
+        cases.append(("R05 a retired AC: nothing for a review, a warning for a test or a step report; an unknown AC is "
+                      "still an error; without a Solution map, no warning", (len(errs), len(warns), warns2),
+                      (1, 2, [])))
+    K = old
+    return cases
+
+
+# --- Check ---------------------------------------------------------------------------------------------------------
+
+def evidence_unknown(cites, acs, excluded, reviews, errors, warnings):
+    """Evidence that cites an AC that is not in the spec: an error. If the AC is in «Exclusions» (retired), nothing in a
+    review report, which is history, and a warning elsewhere."""
+    for f, ids in cites.items():
+        for cid in sorted(ids - set(acs)):
+            if cid not in excluded:
+                errors.append("evidence: %s cites %s, which does not exist" % (rel(f), cid))
+            elif f not in reviews:
+                warnings.append("evidence: %s cites %s, which is excluded: update it or retire it (--retire %s lists "
+                                "every place)" % (rel(f), cid, cid))
+
+
+def solution_map_warnings(warnings):
+    """Code (Apex classes without @isTest, triggers, LWC bundles) that is not in the «Solution map» of any spec (rule
+    M-13), only if some spec has that section. Its pieces are the names between backticks in the table rows, without
+    their extension; «*» is a wildcard."""
+    head, pieces, found = re.compile(r"^##\s+%s\s*$" % re.escape(K.sec_map), re.M), set(), False
+    for f in glob_files(K.specs):
+        text = f.read_text(encoding="utf-8")
+        m = head.search(text)
+        if m:
+            found = True
+            for line in re.split(r"^#{1,2}\s", text[m.end():], maxsplit=1, flags=re.M)[0].splitlines():
+                if line.startswith("|"):
+                    pieces.update(re.sub(r"\.[A-Za-z]+$", "", n.strip()) for n in re.findall(r"`([^`]+)`", line))
+    for f in glob_files(K.code) if found else []:
+        name = f.name[:-len(".js-meta.xml")] if f.name.endswith(".js-meta.xml") else f.stem
+        source = f.read_text(encoding="utf-8", errors="replace") if f.suffix == ".cls" else ""
+        if re.search(r"^\s*@isTest\b", source, re.I | re.M):  # a test class (not in a comment)
+            continue
+        if not any(fnmatch.fnmatchcase(name, p) for p in pieces):
+            warnings.append("solution map: %s (%s) is code that is not in the «%s» of any spec (M-13: if it is new, "
+                            "escalate it in critical and light)" % (name, rel(f), K.sec_map))
+
+
+def retire_places(ids):
+    """(places, history) for --retire: each (AC, file:line, what to do) where an AC to retire is still cited, and the
+    number of review reports that cite one (history, not changed). A requirement means all its AC. Reads only."""
+    reqs, acs = read_spec([], [])
+    rows, _, _, excluded, _ = read_traceability(acs, read_steps([])[0], [])
+    wanted = set()
+    for i in ids:
+        wanted |= set(c for c, r in acs.items() if r == i and K.R.fullmatch(i)) or {i}
+    cited = lambda line: (set(K.AC.findall(line)) | set(expand_acs(line))) & wanted
+    places, logged, home = [], set(), {}
+
+    def scan(paths, what):
+        found = 0
+        for f in paths:
+            for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                for cid in sorted(cited(line)):
+                    found += 1
+                    todo = what(line) if what else None
+                    if todo:
+                        places.append((cid, "%s:%d" % (rel(f), n), todo))
+        return found
+    for f in glob_files(K.specs):
+        logged |= change_log_rows(f.read_text(encoding="utf-8"), K.removed)
+        home.update((c, rel(f)) for c in cited(f.read_text(encoding="utf-8")))
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            places.extend((i, "%s:%d" % (rel(f), n), "remove the requirement from Part 1") for i in ids
+                          if K.R.fullmatch(i) and line.startswith("### %s — " % i))
+        scan([f], lambda line: None if line.startswith("|") else
+             "remove it from Part 1" if K.ac_def.match(line) else "the spec cites it")
+    if K.trace is not None and K.trace.is_file():
+        scan([K.trace], lambda line: "excluded (done): check the reason and who agreed to it" if cited(line) & excluded
+             else "move the row to «%s», with the reason and who agreed to it" % K.sec_excl)
+    scan(glob_files(K.steps), lambda line: "the step cites it: update it")
+    history = 0
+    for group, paths in evidence_index().items():
+        if group == "reviews":
+            history = sum(1 for f in paths if scan([f], None))
+        else:
+            scan(paths, lambda line: "the evidence cites it: update it, or retire the test or the case")
+    for cid in sorted(wanted - logged):
+        if cid in acs or cid in excluded or cid in rows:
+            where = "%s:«%s»" % (home.get(cid, "spec"), K.change_log_section)
+            places.append((cid, where, "add its %s row" % K.removed))
+    return places, history
+
+
+def print_retire(ids):
+    places, history = retire_places(ids)
+    print("Read-only: nothing is changed.")
+    for cid, where, what in places:
+        print("%s  %s — %s" % (cid, where, what))
+    if history:
+        print("History: %d review report(s) cite it; they are not changed." % history)
+    if not places and not history:
+        print("%s: cited nowhere (a typo?)" % ", ".join(ids))
+        return 1
+    return 0
+
+
 # --- Check ---------------------------------------------------------------------------------------------------------
 
 def read_traceability(acs, steps, errors):
@@ -1384,6 +1574,7 @@ def main():
     ap.add_argument("--step", action="append", default=[], help="require the evidence of the AC the step builds")
     ap.add_argument("--no-review", action="store_true", help="missing reviews are warnings")
     ap.add_argument("--graph", action="store_true", help="totals, critical path and size rule")
+    ap.add_argument("--retire", action="append", default=[], help="list, read-only, where an AC to retire is cited")
     ap.add_argument("--self-test", action="store_true", help="own mutations of the filter and the parsers")
     args = ap.parse_args(V.argv(sys.argv[1:]))
     if args.self_test:
@@ -1395,6 +1586,8 @@ def main():
         print("Result: invalid configuration")
         return 2
     errors, warnings = [], list(cfg_warnings)
+    if args.retire:
+        return print_retire(args.retire)
 
     reqs, acs = read_spec(errors, warnings)
     log_base = check_change_log(errors)
@@ -1458,6 +1651,7 @@ def main():
                               % (cid, p, K.field["satisfies"]))
 
     check_skills(steps, fields, errors, warnings)
+    solution_map_warnings(warnings)
 
     named = {}
     for kind, t in K.types.items():
@@ -1468,9 +1662,7 @@ def main():
     for group, paths in index.items():
         cites.update(files_cites(paths, only_section=(group == "step_reports")))
     report_all = files_cites(index["step_reports"])  # to warn about a citation outside its section
-    for f, ids in cites.items():
-        for cid in sorted(ids - set(acs)):
-            errors.append("evidence: %s cites %s, which does not exist" % (rel(f), cid))
+    evidence_unknown(cites, acs, excluded, set(index["reviews"]), errors, warnings)
     for f in index["step_reports"]:
         step = f.stem
         for cid in sorted(cites[f] & set(rows)):

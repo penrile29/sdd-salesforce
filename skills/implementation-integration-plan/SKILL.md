@@ -28,10 +28,10 @@ Read the project's instructions and examine its knowledge index before planning 
 8. Level of the change. It sets the artefacts and the depth of review; the project's gates do not change. The first triage question: does the code break an AC that already exists, or does it change what the spec promises?
    - **Level 0 · bug:** the code does not satisfy a current AC. Regression test and fix; the spec does not change. If the bug reveals that an AC is missing, the change is level 1 or higher. Review of the diff.
    - **Level 1 · tweak:** it changes neither observable behaviour nor contracts (text, configuration within a current contract). No new spec: the step carries its AC. The change and a review of the diff; an independent review only if the gate requires it.
-   - **Level 2 · feature:** new behaviour within current contracts. Requirements and AC in the spec for the scope; test first; one independent reviewer.
-   - **Level 3 · contract or risk:** a new or changed contract, identity and permissions, irreversible data or settings, integrations. Full requirements, design and plan; an independent reviewer and a second perspective for permissions or security.
+   - **Level 2 · feature:** new behaviour within current contracts. Requirements and AC in the spec for the scope; the tests of the test policy (reference `implementation.md`); one independent reviewer.
+   - **Level 3 · contract or risk:** a new or changed contract, identity and permissions, irreversible data or settings, integrations. Full requirements, design and plan; test first; an independent reviewer and a second perspective for permissions or security.
 
-   When in doubt, the higher level. The level is recorded in the step. After the Design gate, changes follow the change-request path of the `sdd-method` skill (queue, triage, escalation separate from the level, delta before code).
+   When in doubt, the higher level; in an sdd-salesforce light project, the lower one, recorded in `status.md`. The level is recorded in the step. After the Design gate, changes follow the change-request path of the `sdd-method` skill (queue, triage, escalation separate from the level, delta before code).
 
 If a specification is missing, draft it from the discovery as a draft traceable to evidence; do not invent requirements or approvals. With an incomplete design, create a useful partial plan and mark the pending decisions; do not declare ready the steps that depend on them. Clarify only what cannot be inferred and what lets the work move forward. Do not force existing authorizations to be approved again.
 
@@ -72,7 +72,7 @@ Make passes with different purposes and record findings/corrections:
 - **Resumption:** another session can identify mode, baseline, active work, pending changes, decisions and next action without relying on private memory.
 - **Knowledge:** discovery findings have sources; the spec cites the relevant decisions and gotchas; new learning goes back to knowledge and reaches the affected steps.
 
-Correct and review the affected parts again. Finish when no critical gaps remain hidden; if information is missing, deliver the explicit gaps and the executable scope. Do not set an arbitrary number of rounds or claim independent reviews if a single session did them.
+Correct and review the affected parts again. Finish when no critical gaps remain hidden; if information is missing, deliver the explicit gaps and the executable scope. In an sdd-salesforce project, the review of the spec and the plan has at most two rounds; then what is open goes to the approver, who decides. Do not claim independent reviews if a single session did them.
 
 ## 5. Deliver and maintain
 

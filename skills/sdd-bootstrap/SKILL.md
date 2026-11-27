@@ -58,13 +58,14 @@ Write the answers to a JSON file in the scratchpad (not in the project), with th
 ### Profile and autonomy
 Explain the three options in the user's language before they choose, more or less like this:
 - **Full, OK at every step:** the whole method, and you approve the diff of every step before it is deployed. The most
-  control and the slowest; the recommended way to learn the method.
+  control and the slowest: for projects with real risk, or to learn the method step by step.
 - **Full, critical only:** the whole method (waves, test-first, review of the spec and the plan, OK before publishing
   and activating an agent), but between steps Claude only stops for what is critical.
 - **Light:** the same three gates (Plan, Design, release) and the spec with requirements and AC, with less ceremony: a
   flat delivery plan, authors in parallel with a reviewer per step, no test-first, and deploy, publish and activate in
-  the project's org without asking. External messages and irreversible settings still need your OK. Good for demos.
-It can be changed before the Plan gate and, after it, with a decision.
+  the project's org without asking. External messages and irreversible settings still need your OK. Recommended for
+  demos and POCs with little risk (synthetic data, no integrations with the customer's real systems, no identity). It
+  can be changed before the Plan gate and, after it, with a decision.
 
 ### Browser
 With `browser: true`, `bootstrap.py` writes `.mcp.json` with the Playwright MCP pinned in the catalog (its own

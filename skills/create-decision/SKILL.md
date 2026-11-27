@@ -6,7 +6,8 @@ description: Records an architecture, design, scope or method decision in knowle
 # create-decision
 
 Record one decision per file in `knowledge/decisions/`. A decision says **why** something was chosen over the
-alternatives, so that nobody (person or agent) reopens it or undoes it by accident.
+alternatives, so that nobody (person or agent) reopens it or undoes it by accident and, when it is superseded, what it
+produced is retired on purpose.
 
 ## When to use it
 - The approver makes a choice with consequences (scope, stack, data model, identity, escalation).
@@ -71,7 +72,10 @@ Slack threads. In a scope or method decision with no technical component: “Not
    `> Superseded by [<new title>](<new file>.md)`.
 2. In the **new** one: `> Supersedes [<old title>](<old file>.md)`, and in **Context**, what changed and why it is
    justified.
-3. Both are kept: the old one is the history.
+3. In the **new** one, a section `## Artefacts to retire`: the code, AC, tests and configuration that came from the
+   superseded decision, each with `retired in <commit>` or `kept: <reason>`. The change is closed when every line is
+   one or the other. Nothing is kept "just in case".
+4. Both are kept: the old one is the history.
 
 ## Rules
 - One decision per file. Short; link instead of duplicating.
@@ -82,4 +86,6 @@ Slack threads. In a scope or method decision with no technical component: “Not
 - **“Verified with” before recording it:** every technical decision is checked against the area's Salesforce skills
   and the official documentation, not only against the customer's design. Whatever is not documented becomes a
   validation in `questions.md`, and the decision stays `Proposed` or conditional on it.
+- **A rung-4 decision** (code, rule M-13) lists in "Alternatives considered" the standard, configuration and
+  declarative options, and why each one does not serve.
 - Never delete a decision. Once written, link it from the specs, gotchas and steps that use it.

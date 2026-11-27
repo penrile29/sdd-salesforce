@@ -17,7 +17,7 @@ tags: [status, orchestration]
 |---|---|---|
 | **1. Plan** | Environment verification (rule M-08) and discovery | ⏳ In progress since {{DATE}} |
 | **2. Design** | Spec (requirements and AC, then design), decisions, delivery plan and its independent review | — |
-| **3. Execution** | Steps by wave, with tests first and independent review | — |
+| **3. Execution** | Steps by wave, with the tests of the test policy and independent review | — |
 | **4. Review** | Integration, Definition of Done and release | — |
 
 ## Requests and work items

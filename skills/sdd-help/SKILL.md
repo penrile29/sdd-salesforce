@@ -73,11 +73,14 @@ in English.
 1. **Requirements and acceptance criteria before the design.** Each AC states the stimulus, the observable result and
    where it is checked, and includes the errors and denied permissions that matter. What cannot be checked is not an
    AC.
-2. **Each kind of piece, its own test.** Apex with its test (and `runAs` for permissions); the agent, with
-   `sf agent test` and the preview with traces; LWC with Jest; Flows, OmniScripts and sites, with a verification case
-   in the step report.
-3. **Check every decision against the platform, not only against the client's design:** the area's sf-skills and the
-   official documentation. Whatever is not documented is tested with a spike in the org before building on top of it.
+2. **A test where it protects something.** An Apex test for what exposes data (with `runAs`), business calculations,
+   integration parsing and irreversible data changes; for the rest of the Apex, the coverage the deployment needs. The
+   agent, with `sf agent test` or the preview with traces; the UI, with a browser check; what is native, with
+   `native (Verified with <doc>)`. No test hooks in production code.
+3. **Standard first:** before building, ask what the platform already does (standard → configuration → declarative →
+   code), and check every decision against the platform, not only against the client's design: the area's sf-skills and
+   the official documentation. Whatever is not documented is tested with a spike in the org before building on top of
+   it.
 4. **Contracts first.** Objects, fields, permissions and shared metadata are deployed and frozen before whatever
    consumes them; changing them later is a step of its own.
 5. **The org is the integration base and is not forked:** branches work locally, deployments go one at a time, with a
@@ -89,12 +92,15 @@ in English.
    the API are recorded with their evidence and, if they are metadata, brought back with a retrieve.
 8. **Synthetic data only** in the demo org, and the client's sources outside git, cited by document and page.
 9. **The reviewer is not the author:** a review with a separate context on a specific commit; a self-review approves
-   nothing.
-10. **Nothing important lives only in a conversation:** decisions, gotchas and status go into files, so that a new
+   nothing. A finding needs a reachable scenario and why the platform does not cover it, and after two rounds (three at
+   level 3) the approver decides.
+10. **Removing counts as a fix:** retiring an AC the client did not ask for, if it is not P0, is a level-1 change, and
+    superseding a decision lists the artefacts to retire. Nothing is kept "just in case".
+11. **Nothing important lives only in a conversation:** decisions, gotchas and status go into files, so that a new
     session can pick up the work cold.
-11. **The spec stays alive:** after the design, every change to a requirement or AC leaves its trace in the spec, and
+12. **The spec stays alive:** after the design, every change to a requirement or AC leaves its trace in the spec, and
     the ceremony matches the risk (a wording tweak is not treated like a change of permissions).
-12. **Demo orgs expire:** the plan is made against that date.
+13. **Demo orgs expire:** the plan is made against that date.
 
 ## Where to read more
 

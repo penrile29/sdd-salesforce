@@ -43,6 +43,8 @@ Content and file/location (lines only if verified):
 Scenario and triggering conditions:
 Expected / observed:
 Relevant contract or requirement:
+Why the platform does not already cover it:
+Cost of the fix / does removing fix it:
 Evidence: static | run by the reviewer | provided by a third party
 Walkthrough or reproduction / result / artifact:
 State / author's response / reviewer's revalidation:
@@ -50,8 +52,10 @@ State / author's response / reviewer's revalidation:
 
 Use the existing severity scale. If there is none, classify by impact: critical, high, medium, low. Keep severity
 separate from confidence and from whether it blocks. Define the latter from the policy or the criteria of the
-assignment; an unmet acceptance requirement does not become optional by being labelled low. Group symptoms with the
-same cause; do not multiply comments to give an appearance of coverage.
+assignment; in an sdd project, only three things block: breaking a current AC, exposing data or acting beyond the user's
+permissions, and breaking the deployment or the demo. Everything else is a non-blocking finding or an observation. An
+unmet acceptance requirement does not become optional by being labelled low. Group symptoms with the same cause; do not
+multiply comments to give an appearance of coverage.
 
 ### Finding lifecycle
 
@@ -60,6 +64,10 @@ same cause; do not multiply comments to give an appearance of coverage.
 - `dispute_pending`: there is a refutation or disagreement not yet assessed.
 - `closed_fixed`: the reviewer verified the fix on identified content.
 - `closed_refuted`: the reviewer verified evidence that invalidates the finding.
+- `closed_platform_covers`: the reviewer verified that the platform already guarantees it (sharing, FLS in user mode,
+  a required field, a standard behaviour), with the reference. Nothing is added.
+- `closed_retired`: the scenario, test or code is removed instead of fixed, because no current AC asks for it; with
+  who agreed to it (the orchestrator, or the approver if the AC is P0 or comes from the customer).
 - `deferred`: follow-up accepted by whoever has the authority, with a reason and a reference. It does not mean fixed
   and does not allow skipping a mandatory requirement.
 

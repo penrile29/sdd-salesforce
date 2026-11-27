@@ -20,6 +20,7 @@
       "paths.demo_walkthrough": "Demo walkthrough, where the closing step consolidates the demo steps. Optional.",
       "paths.reviews": "Folder of the review reports, in subfolders <date>-<step>/.",
       "paths.exclude": "Folder names that are never read as evidence (e.g. node_modules).",
+      "paths.code": "Code that the «Solution map» of a spec must name (rule M-13): Apex classes (those with @isTest are tests and do not count), triggers and LWC bundles (by their .js-meta.xml). Only read if some spec has that section; a piece that is not there is a warning, never an error.",
       "ids.requirement": "Regular expression of a requirement ID.",
       "ids.ac": "Regular expression of an AC ID, with the groups (?P<req>…) and (?P<num>…) at the top level. The short form of a list («AC-PED-02.1 to 02.3, 02.5») is what runs from (?P<req>; «to» or «–» make a range within the same req.",
       "ids.step": "Regular expression of a step ID, with (?P<num>…), the number a range runs through («W1.1-W1.4»), and, if there are waves, (?P<wave>…). A range cannot change anything other than num.",
@@ -33,6 +34,7 @@
       "sections.steps_without_ac": "Heading (starts with) of the steps-without-AC section of traceability.md.",
       "sections.report_cases": "Exact heading of the section of a step report where AC citations count.",
       "sections.scopes": "Heading (starts with) of the section of integration.md with the scopes table.",
+      "sections.solution_map": "Heading of the section of Part 2 of a spec with one row per requirement: its rung (M-13) and the pieces, between backticks; «*» works as a wildcard.",
       "markers.to_close": "In «Depends on», the segment containing this text holds finish-to-finish dependencies.",
       "markers.except": "In «Satisfies», «R-XX (except AC-…)» subtracts those AC from the requirement.",
       "markers.satisfies_end": "In «Satisfies», whatever follows any of these texts is not read as satisfied.",
@@ -50,7 +52,8 @@
       "size_rule.per_ac": "Minimum size by the number of AC of the step: from N AC, at least that size.",
       "size_rule.external_dependency": "Minimum size of a step with an external dependency. null to skip the check.",
       "change_log.section": "Exact heading (after «## ») of the section of each spec where its changes since the Design gate are recorded.",
-      "change_log.tags": "Git tag patterns, in order: deltas are counted from the most recent tag of the first pattern that has any (by default, the latest release-N and, if there is none, design-approved). Each requirement or AC added, modified or removed since then needs a row naming it. Empty list to skip the check."
+      "change_log.tags": "Git tag patterns, in order: deltas are counted from the most recent tag of the first pattern that has any (by default, the latest release-N and, if there is none, design-approved). Each requirement or AC added, modified or removed since then needs a row naming it. Empty list to skip the check.",
+      "change_log.removed": "The type of a row of the «Change log» that removes a requirement or an AC: --retire asks for that row until there is one."
     },
     "paths": {
       "specs": [
@@ -68,6 +71,14 @@
       "reviews": "reviews",
       "exclude": [
         "node_modules"
+      ],
+      "code": [
+        "force-app/**/classes/**/*.cls",
+        "force-app-*/**/classes/**/*.cls",
+        "force-app/**/triggers/**/*.trigger",
+        "force-app-*/**/triggers/**/*.trigger",
+        "force-app/**/lwc/*/*.js-meta.xml",
+        "force-app-*/**/lwc/*/*.js-meta.xml"
       ]
     },
     "ids": {
@@ -94,7 +105,8 @@
       "exclusions": "Exclusions",
       "steps_without_ac": "Steps without AC",
       "report_cases": "Verification cases",
-      "scopes": "Scopes"
+      "scopes": "Scopes",
+      "solution_map": "Solution map"
     },
     "markers": {
       "to_close": "to close",
@@ -151,6 +163,10 @@
       },
       {
         "label": "browser check",
+        "type": "report"
+      },
+      {
+        "label": "native \\(Verified with [^;()]+\\)",
         "type": "report"
       },
       {
@@ -269,7 +285,8 @@
       "tags": [
         "release-*",
         "design-approved"
-      ]
+      ],
+      "removed": "REMOVED"
     }
   }
 }
